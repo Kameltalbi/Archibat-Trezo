@@ -21,6 +21,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ res
     case "payments": return NextResponse.json(await prisma.payment.findMany({ where: { invoice: { organizationId: tenant.organizationId } }, include: { invoice: true }, orderBy: { date: "desc" } }));
     case "expenses": return NextResponse.json(await prisma.expense.findMany({ where: { organizationId: tenant.organizationId }, include: { category: true, project: true }, orderBy: { commitmentDate: "desc" } }));
     case "categories": return NextResponse.json(await prisma.expenseCategory.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
+    case "revenue-categories": return NextResponse.json(await prisma.revenueCategory.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
+    case "payment-methods": return NextResponse.json(await prisma.paymentMethod.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
     case "accounts": return NextResponse.json(await prisma.financialAccount.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
     case "movements": return NextResponse.json(await prisma.financialMovement.findMany({ where: { account: { organizationId: tenant.organizationId } }, include: { account: true }, orderBy: { date: "desc" } }));
     case "relaunches": return NextResponse.json(await prisma.relaunch.findMany({ where: { invoice: { organizationId: tenant.organizationId } }, include: { invoice: true, user: true }, orderBy: { date: "desc" } }));
@@ -55,11 +57,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         const vatRate = Number(body.vatRateBasisPoints ?? 0);
         const vat = Math.round(ht * vatRate / 10000);
         const other = Number(body.otherTaxMillimes ?? 0);
-        const result = await prisma.sale.create({ data: { organizationId: tenant.organizationId, clientId: String(body.clientId), activityId: activity.id, projectId: body.projectId ? String(body.projectId) : null, designation: String(body.designation), responsibleId: tenant.userId, saleDate: new Date(String(body.saleDate)), htMillimes: ht, vatRateBasisPoints: vatRate, vatMillimes: vat, otherTaxMillimes: other, ttcMillimes: ht + vat + other, comments: body.comments ? String(body.comments) : null } });
+        const result = await prisma.sale.create({ data: { organizationId: tenant.organizationId, clientId: body.clientId ? String(body.clientId) : null, activityId: activity.id, projectId: body.projectId ? String(body.projectId) : null, designation: String(body.designation), responsibleId: tenant.userId, saleDate: new Date(String(body.saleDate)), htMillimes: ht, vatRateBasisPoints: vatRate, vatMillimes: vat, otherTaxMillimes: other, ttcMillimes: ht + vat + other, comments: body.comments ? String(body.comments) : null } });
         return NextResponse.json(result, { status: 201 });
       }
       case "invoices": {
-        const result = await prisma.invoice.create({ data: { organizationId: tenant.organizationId, saleId: String(body.saleId), clientId: String(body.clientId), number: String(body.number), issueDate: new Date(String(body.issueDate)), dueDate: new Date(String(body.dueDate)), ttcMillimes: Number(body.ttcMillimes), status: "TO_COLLECT" } });
+        const sale = await prisma.sale.findFirst({ where: { id: String(body.saleId), organizationId: tenant.organizationId } });
+        if (!sale) return jsonError("Vente introuvable", 404);
+        const result = await prisma.invoice.create({ data: { organizationId: tenant.organizationId, saleId: sale.id, clientId: sale.clientId, number: String(body.number), issueDate: new Date(String(body.issueDate)), dueDate: new Date(String(body.dueDate)), ttcMillimes: Number(body.ttcMillimes), status: "TO_COLLECT" } });
         await prisma.sale.updateMany({ where: { id: String(body.saleId), organizationId: tenant.organizationId }, data: { status: "INVOICED" } });
         return NextResponse.json(result, { status: 201 });
       }
@@ -86,6 +90,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         const result = await prisma.expenseCategory.create({ data: { organizationId: tenant.organizationId, name: String(body.name) } });
         return NextResponse.json(result, { status: 201 });
       }
+      case "revenue-categories": {
+        const result = await prisma.revenueCategory.create({ data: { organizationId: tenant.organizationId, name: String(body.name) } });
+        return NextResponse.json(result, { status: 201 });
+      }
+      case "payment-methods": {
+        const result = await prisma.paymentMethod.create({ data: { organizationId: tenant.organizationId, name: String(body.name) } });
+        return NextResponse.json(result, { status: 201 });
+      }
       case "accounts": {
         const result = await prisma.financialAccount.create({ data: { organizationId: tenant.organizationId, name: String(body.name), type: String(body.type) as "BANK" | "CASH" | "OTHER", initialMillimes: Number(body.initialMillimes ?? 0), referenceDate: new Date(String(body.referenceDate)) } });
         return NextResponse.json(result, { status: 201 });
@@ -110,6 +122,47 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
     }
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : "Erreur de validation");
+  }
+}
+
+export async function PUT(request: NextRequest, context: { params: Promise<{ resource: string }> }) {
+  const tenant = await getTenantContext(request);
+  if (!tenant) return jsonError("Authentification requise", 401);
+  const { resource } = await context.params;
+  const body = await request.json() as Record<string, unknown>;
+  const id = String(body.id ?? "");
+  if (!id) return jsonError("Identifiant requis");
+
+  try {
+    if (resource === "accounts") {
+      const result = await prisma.financialAccount.updateMany({ where: { id, organizationId: tenant.organizationId }, data: { name: body.name ? String(body.name) : undefined, type: body.type ? String(body.type) as "BANK" | "CASH" | "OTHER" : undefined, initialMillimes: body.initialMillimes !== undefined ? Number(body.initialMillimes) : undefined, referenceDate: body.referenceDate ? new Date(String(body.referenceDate)) : undefined, active: body.active !== undefined ? Boolean(body.active) : undefined } });
+      return NextResponse.json({ updated: result.count });
+    }
+    if (resource === "activities") {
+      const result = await prisma.activity.updateMany({ where: { id, organizationId: tenant.organizationId }, data: { name: body.name ? String(body.name) : undefined, active: body.active !== undefined ? Boolean(body.active) : undefined } });
+      return NextResponse.json({ updated: result.count });
+    }
+    if (resource === "categories") {
+      const result = await prisma.expenseCategory.updateMany({ where: { id, organizationId: tenant.organizationId }, data: { name: body.name ? String(body.name) : undefined, active: body.active !== undefined ? Boolean(body.active) : undefined } });
+      return NextResponse.json({ updated: result.count });
+    }
+    if (resource === "revenue-categories") {
+      const result = await prisma.revenueCategory.updateMany({ where: { id, organizationId: tenant.organizationId }, data: { name: body.name ? String(body.name) : undefined, active: body.active !== undefined ? Boolean(body.active) : undefined } });
+      return NextResponse.json({ updated: result.count });
+    }
+    if (resource === "payment-methods") {
+      const result = await prisma.paymentMethod.updateMany({ where: { id, organizationId: tenant.organizationId }, data: { name: body.name ? String(body.name) : undefined, active: body.active !== undefined ? Boolean(body.active) : undefined } });
+      return NextResponse.json({ updated: result.count });
+    }
+    if (resource === "users") {
+      const data: Record<string, unknown> = { name: body.name ? String(body.name) : undefined, email: body.email ? String(body.email) : undefined, role: body.role ? String(body.role) as "ADMIN" | "FINANCE" | "COMMERCIAL" : undefined, active: body.active !== undefined ? Boolean(body.active) : undefined };
+      if (body.password) data.passwordHash = await bcrypt.hash(String(body.password), 12);
+      const result = await prisma.user.updateMany({ where: { id, organizationId: tenant.organizationId }, data });
+      return NextResponse.json({ updated: result.count });
+    }
+    return jsonError("Modification non prise en charge", 404);
+  } catch (error) {
+    return jsonError(error instanceof Error ? error.message : "Erreur de modification");
   }
 }
 

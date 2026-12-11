@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   ReceiptText,
   Settings,
-  Users,
   ContactRound,
   Bell,
   Search,
@@ -31,10 +30,11 @@ const navigation = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
 
   return (
     <div className="min-h-screen bg-[#F4F6F9]">
-      <aside className={`${menuOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-[232px] flex-col bg-[#142C3E] text-white transition-transform duration-200 lg:translate-x-0`}>
+      <aside className={`${menuOpen ? "translate-x-0" : "-translate-x-full"} ${desktopSidebarOpen ? "lg:translate-x-0" : "lg:-translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-[232px] flex-col bg-[#142C3E] text-white transition-transform duration-200`}>
         <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-5">
         <Link href="/tableau-de-bord" onClick={() => setMenuOpen(false)} className="flex items-center">
           <div>
@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="mt-1 text-[11px] text-slate-300">Pilotage commercial et financier</div>
           </div>
         </Link>
-        <button onClick={() => setMenuOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-md text-slate-300 lg:hidden" aria-label="Fermer le menu"><X size={20} /></button>
+        <button onClick={() => { setMenuOpen(false); setDesktopSidebarOpen(false); }} className="flex h-9 w-9 items-center justify-center rounded-md text-slate-300 hover:bg-white/10" aria-label="Fermer le menu"><X size={20} /></button>
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-5" aria-label="Navigation principale">
@@ -74,19 +74,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Settings size={17} />
             Paramètres
           </Link>
-          <button className="flex h-10 w-full items-center gap-3 rounded-md px-3 text-[13px] text-slate-300 hover:bg-white/8">
-            <Users size={17} />
-            Utilisateurs
-          </button>
         </div>
       </aside>
 
       {menuOpen && <button aria-label="Masquer l'arrière-plan du menu" onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 bg-slate-950/30 lg:hidden" />}
 
-      <main className="min-h-screen lg:ml-[232px]">
+      <main className={`min-h-screen transition-[margin] duration-200 ${desktopSidebarOpen ? "lg:ml-[232px]" : "lg:ml-0"}`}>
         <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between border-b border-[#E2E8F0] bg-white px-4 md:h-[76px] md:px-7">
           <div className="flex items-center gap-2 md:gap-4">
-            <button onClick={() => setMenuOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] text-[#1E293B] lg:hidden" aria-label="Ouvrir le menu"><Menu size={18} /></button>
+            <button onClick={() => { setMenuOpen(true); setDesktopSidebarOpen(true); }} className={`${desktopSidebarOpen ? "lg:hidden" : "lg:flex"} flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] text-[#1E293B]`} aria-label="Ouvrir le menu"><Menu size={18} /></button>
             <button className="flex h-9 items-center gap-2 rounded-md border border-[#E2E8F0] px-3 text-[13px] font-medium text-[#1E293B]">
               2026
               <ChevronDown size={15} />

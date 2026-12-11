@@ -25,11 +25,30 @@ async function main() {
   const categories = [
     "Salaires", "CNSS", "Accords de paiement CNSS", "Impôts et taxes", "Impression",
     "Leasing", "Fournisseurs", "Hébergement informatique", "Abonnements", "Télécommunications",
-    "Déplacements", "Sous-traitance", "Autres charges",
+    "Déplacements", "Loyers", "Transport", "Carburant", "Crédits", "Assurances", "Électricité",
+    "Sous-traitance", "Autres charges",
   ];
 
   for (const name of categories) {
     await prisma.expenseCategory.upsert({
+      where: { organizationId_name: { organizationId: organization.id, name } },
+      update: {},
+      create: { organizationId: organization.id, name },
+    });
+  }
+
+  const paymentMethods = ["Espèces", "Chèque", "Traite", "Virement bancaire", "Carte bancaire", "Autre"];
+  for (const name of paymentMethods) {
+    await prisma.paymentMethod.upsert({
+      where: { organizationId_name: { organizationId: organization.id, name } },
+      update: {},
+      create: { organizationId: organization.id, name },
+    });
+  }
+
+  const revenueCategories = ["Ventes de services", "Abonnements", "Prestations ponctuelles", "Autres recettes"];
+  for (const name of revenueCategories) {
+    await prisma.revenueCategory.upsert({
       where: { organizationId_name: { organizationId: organization.id, name } },
       update: {},
       create: { organizationId: organization.id, name },
