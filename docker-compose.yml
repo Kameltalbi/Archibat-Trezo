@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: archibat_treso
+      POSTGRES_USER: archibat
+      POSTGRES_PASSWORD: archibat_local
+    ports:
+      - "54329:5432"
+    volumes:
+      - archibat_treso_postgres:/var/lib/postgresql/data
+
+volumes:
+  archibat_treso_postgres:

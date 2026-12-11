@@ -1,0 +1,40 @@
+import { PrismaClient, Role } from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+const prisma = new PrismaClient();
+
+async function main() {
+  const organization = await prisma.organization.upsert({
+    where: { slug: "archibat" },
+    update: { name: "Archibat" },
+    create: { name: "Archibat", slug: "archibat" },
+  });
+
+  await prisma.user.upsert({
+    where: { organizationId_email: { organizationId: organization.id, email: "direction@archibat.local" } },
+    update: {},
+    create: {
+      organizationId: organization.id,
+      name: "Direction",
+      email: "direction@archibat.local",
+      passwordHash: await bcrypt.hash("Archibat123", 12),
+      role: Role.ADMIN,
+    },
+  });
+
+  const categories = [
+    "Salaires", "CNSS", "Accords de paiement CNSS", "Impôts et taxes", "Impression",
+    "Leasing", "Fournisseurs", "Hébergement informatique", "Abonnements", "Télécommunications",
+    "Déplacements", "Sous-traitance", "Autres charges",
+  ];
+
+  for (const name of categories) {
+    await prisma.expenseCategory.upsert({
+      where: { organizationId_name: { organizationId: organization.id, name } },
+      update: {},
+      create: { organizationId: organization.id, name },
+    });
+  }
+}
+
+main().finally(() => prisma.$disconnect());

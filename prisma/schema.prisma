@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  FINANCE
+  COMMERCIAL
+}
+
+enum ProjectStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum SaleStatus {
+  CONFIRMED
+  INVOICED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  TO_COLLECT
+  TO_FOLLOW_UP
+  PROMISE_TO_PAY
+  PAYMENT_CONFIRMED
+  PARTIALLY_PAID
+  OVERDUE
+  DISPUTED
+  PAID
+}
+
+enum ExpenseStatus {
+  PLANNED
+  COMMITTED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum RecurrenceFrequency {
+  MONTHLY
+  QUARTERLY
+  SEMIANNUAL
+  ANNUAL
+  CUSTOM
+}
+
+enum AccountType {
+  BANK
+  CASH
+  OTHER
+}
+
+enum MovementStatus {
+  PENDING
+  VALIDATED
+  CANCELLED
+}
+
+enum MovementDirection {
+  IN
+  OUT
+  INTERNAL
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users              User[]
+  activities         Activity[]
+  clients            Client[]
+  projects           Project[]
+  sales              Sale[]
+  invoices           Invoice[]
+  expenses           Expense[]
+  categories         ExpenseCategory[]
+  accounts           FinancialAccount[]
+  auditLogs          AuditLog[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  email          String
+  passwordHash String
+  role         Role     @default(COMMERCIAL)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  projects       Project[]
+  sales          Sale[]
+  auditLogs      AuditLog[]
+  relaunches     Relaunch[]
+
+  @@unique([organizationId, email])
+}
+
+model Activity {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  projects  Project[]
+  sales     Sale[]
+
+  @@unique([organizationId, name])
+}
+
+model Client {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name      String
+  taxId     String?
+  email     String?
+  phone     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sales     Sale[]
+  invoices  Invoice[]
+
+  @@unique([organizationId, name])
+}
+
+model Project {
+  id              String        @id @default(cuid())
+  organizationId  String
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+  name            String
+  activityId      String
+  activity        Activity      @relation(fields: [activityId], references: [id])
+  startDate       DateTime
+  endDateExpected DateTime?
+  objectiveMillimes Int         @default(0)
+  responsibleId   String?
+  responsible     User?         @relation(fields: [responsibleId], references: [id])
+  status          ProjectStatus @default(DRAFT)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  sales           Sale[]
+  expenses        Expense[]
+  budgets         BudgetRevision[]
+}
+
+model BudgetRevision {
+  id               String   @id @default(cuid())
+  projectId        String?
+  project          Project? @relation(fields: [projectId], references: [id])
+  year             Int
+  month            Int?
+  initialMillimes  Int      @default(0)
+  revisedMillimes  Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model Sale {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  clientId          String
+  client            Client     @relation(fields: [clientId], references: [id])
+  activityId        String
+  activity          Activity   @relation(fields: [activityId], references: [id])
+  projectId         String?
+  project           Project?   @relation(fields: [projectId], references: [id])
+  designation       String
+  responsibleId    String
+  responsible      User       @relation(fields: [responsibleId], references: [id])
+  saleDate          DateTime
+  htMillimes        Int
+  vatRateBasisPoints Int       @default(0)
+  vatMillimes       Int
+  otherTaxMillimes  Int        @default(0)
+  ttcMillimes       Int
+  status            SaleStatus @default(CONFIRMED)
+  comments          String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  invoices          Invoice[]
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  organizationId   String
+  organization     Organization  @relation(fields: [organizationId], references: [id])
+  saleId           String
+  sale             Sale          @relation(fields: [saleId], references: [id])
+  clientId         String
+  client           Client        @relation(fields: [clientId], references: [id])
+  number           String
+  issueDate        DateTime
+  dueDate          DateTime
+  ttcMillimes      Int
+  receivedMillimes Int           @default(0)
+  withholdingMillimes Int        @default(0)
+  status           InvoiceStatus @default(TO_COLLECT)
+  predictedDate    DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  payments         Payment[]
+  relaunches       Relaunch[]
+
+  @@unique([organizationId, number])
+}
+
+model Payment {
+  id             String    @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice   @relation(fields: [invoiceId], references: [id])
+  date           DateTime
+  amountMillimes Int
+  method         String
+  accountId      String?
+  account        FinancialAccount? @relation(fields: [accountId], references: [id])
+  reference      String?
+  status         MovementStatus @default(PENDING)
+  attachmentUrl  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model Relaunch {
+  id              String   @id @default(cuid())
+  invoiceId       String
+  invoice         Invoice  @relation(fields: [invoiceId], references: [id])
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  date            DateTime
+  method          String
+  response        String?
+  promiseMillimes Int?
+  promisedDate    DateTime?
+  nextDate        DateTime?
+  comments        String?
+  createdAt       DateTime @default(now())
+}
+
+model ExpenseCategory {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name      String
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  expenses  Expense[]
+
+  @@unique([organizationId, name])
+}
+
+model Expense {
+  id                  String        @id @default(cuid())
+  organizationId      String
+  organization        Organization  @relation(fields: [organizationId], references: [id])
+  designation         String
+  beneficiary         String?
+  categoryId          String
+  category            ExpenseCategory @relation(fields: [categoryId], references: [id])
+  projectId           String?
+  project             Project?      @relation(fields: [projectId], references: [id])
+  htMillimes          Int           @default(0)
+  vatMillimes         Int           @default(0)
+  toPayMillimes       Int
+  commitmentDate      DateTime
+  contractDueDate     DateTime?
+  predictedPaymentDate DateTime?
+  paidMillimes        Int           @default(0)
+  status              ExpenseStatus @default(PLANNED)
+  comments            String?
+  attachmentUrl       String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+}
+
+model RecurringExpense {
+  id              String               @id @default(cuid())
+  expenseTemplate String
+  frequency       RecurrenceFrequency
+  startDate       DateTime
+  endDate         DateTime?
+  nextDueDate     DateTime
+  amountMillimes  Int
+  categoryId      String
+  active          Boolean              @default(true)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+}
+
+model FinancialAccount {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  name             String
+  type             AccountType
+  initialMillimes  Int       @default(0)
+  referenceDate    DateTime
+  active           Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  payments         Payment[]
+  movements        FinancialMovement[]
+}
+
+model FinancialMovement {
+  id          String             @id @default(cuid())
+  accountId   String
+  account     FinancialAccount    @relation(fields: [accountId], references: [id])
+  date        DateTime
+  amountMillimes Int
+  direction   MovementDirection
+  status      MovementStatus      @default(PENDING)
+  designation String
+  reference   String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  date       DateTime @default(now())
+  operation  String
+  entityType String
+  entityId   String
+  oldValue   Json?
+  newValue   Json?
+}

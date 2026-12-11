@@ -1,0 +1,16 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import { MetricCard, Section } from "@/components/ui";
+
+type Invoice = { id: string; number: string; ttcMillimes: number; receivedMillimes: number; withholdingMillimes: number; dueDate: string; status: string; client?: { name: string } };
+
+export default function RecouvrementPage() {
+  const [invoices,setInvoices]=useState<Invoice[]>([]);
+  useEffect(()=>{void fetch("/api/v1/invoices").then((response)=>response.ok?response.json():[]).then(setInvoices)},[]);
+  const openAmount=invoices.reduce((sum,item)=>sum+Math.max(0,item.ttcMillimes-item.receivedMillimes-item.withholdingMillimes),0); const overdueAmount=invoices.filter((item)=>new Date(item.dueDate)<new Date()).reduce((sum,item)=>sum+Math.max(0,item.ttcMillimes-item.receivedMillimes-item.withholdingMillimes),0);
+  return <><PageHeader title="Recouvrement" description="Créances, règlements et prévisions de encaissement" action={<Link href="/recouvrement/nouveau" className="flex h-9 items-center gap-2 rounded-md bg-[#059669] px-3 text-[13px] font-medium text-white"><Plus size={16}/> Enregistrer un règlement</Link>}/><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"><MetricCard label="Créances ouvertes" value={`${(openAmount/1000).toFixed(3)} DT`} detail="Factures non soldées" accent="blue"/><MetricCard label="Échéances échues" value={`${(overdueAmount/1000).toFixed(3)} DT`} detail="À relancer" accent="red"/><MetricCard label="Encaissements validés" value="— DT" detail="Mouvements validés" accent="green"/><MetricCard label="Prévisions 30 jours" value="— DT" detail="Montants attendus" accent="orange"/></div><div className="mb-4 mt-5 flex h-10 items-end gap-6 border-b border-[#E2E8F0] text-[13px]"><button className="border-b-2 border-[#10B981] pb-2.5 font-semibold">Créances clients</button><button className="pb-2.5 text-[#64748B]">Encaissements</button><button className="pb-2.5 text-[#64748B]">Prévisions</button></div><Section title="Liste des créances"><div className="grid min-w-[760px] grid-cols-12 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3 text-[12px] font-medium text-[#64748B]"><div className="col-span-3">Client</div><div className="col-span-2">Facture</div><div className="col-span-2">Montant TTC</div><div className="col-span-2">Échéance</div><div className="col-span-2">Solde</div><div className="col-span-1">Statut</div></div>{invoices.length===0?<div className="flex h-44 items-center justify-center text-[13px] text-[#64748B]">Aucune facture à recouvrer</div>:invoices.map((item)=><div key={item.id} className="grid min-w-[760px] grid-cols-12 border-b border-[#E2E8F0] px-5 py-3 text-[13px]"><div className="col-span-3">{item.client?.name}</div><div className="col-span-2">{item.number}</div><div className="col-span-2 tabular-nums">{(item.ttcMillimes/1000).toFixed(3)} DT</div><div className="col-span-2">{new Date(item.dueDate).toLocaleDateString("fr-TN")}</div><div className="col-span-2 tabular-nums">{((item.ttcMillimes-item.receivedMillimes-item.withholdingMillimes)/1000).toFixed(3)} DT</div><div className="col-span-1">{item.status}</div></div>)}</Section></>;
+}

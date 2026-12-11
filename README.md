@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Archibat Treso
 
-## Getting Started
+Application web interne de pilotage commercial et financier.
 
-First, run the development server:
+## Phase 1 livrée
+
+- Nouvelle application Next.js indépendante.
+- Architecture App Router, TypeScript strict et Tailwind CSS.
+- Cinq écrans accessibles localement.
+- Navigation latérale, barre supérieure et palette demandée.
+- Schéma Prisma PostgreSQL pour les ventes, créances, dépenses, trésorerie et audit.
+- RBAC serveur et configuration Auth.js.
+- Calculs financiers préparés en millimes entiers.
+- Tests Vitest des millimes et permissions.
+
+## Prérequis
+
+- Node.js 22 ou compatible.
+- Docker Desktop.
+
+## Lancement local
+
+```bash
+cd '/Volumes/Projets/Archibat Trezo/archibat-treso'
+cp .env.example .env
+docker compose up -d
+npm install
+npm run db:generate
+npm run db:push
+npm run dev
+```
+
+Ouvrir <http://localhost:3000>.
+
+## Authentification locale de démonstration
+
+- Email: `direction@archibat.local`
+- Mot de passe: `Archibat123`
+
+Ce compte est destiné uniquement au développement local.
+
+## Scripts
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run build
+npm run lint
+npm test
+npm run db:generate
+npm run db:push
+npm run db:studio
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Architecture
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `src/app`: routes Next.js et API.
+- `src/components`: shell, en-têtes et composants visuels.
+- `src/lib`: permissions, moteur millimes et accès aux données.
+- `prisma/schema.prisma`: modèle relationnel PostgreSQL.
+- `src/auth.ts`: authentification et données de session.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Sauvegarde locale
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+PostgreSQL est isolé dans Docker Compose et ses données sont conservées dans le volume `archibat_treso_postgres`. Ne pas exposer le port PostgreSQL sur Internet.
