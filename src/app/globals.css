@@ -64,3 +64,7 @@ button {
     max-width: 100%;
   }
 }
+
+.trezo-public a {
+  min-height: unset;
+}

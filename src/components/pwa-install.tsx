@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Download, Share, X } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -9,6 +10,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function PwaInstall() {
+  const pathname = usePathname();
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHelp, setShowIosHelp] = useState(false);
   const [isIos] = useState(() => typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent));
@@ -28,7 +30,7 @@ export function PwaInstall() {
     return () => window.removeEventListener("beforeinstallprompt", handlePrompt);
   }, []);
 
-  if (isStandalone) return null;
+  if (isStandalone || pathname === "/" || pathname === "/mentions-legales" || pathname === "/confidentialite") return null;
 
   async function install() {
     if (!promptEvent) return;

@@ -1,13 +1,17 @@
+import Link from "next/link";
+
 export function MetricCard({
   label,
   value,
   detail,
   accent,
+  href,
 }: {
   label: string;
   value: string;
   detail: string;
   accent?: "green" | "blue" | "orange" | "red";
+  href?: string;
 }) {
   const dot = {
     green: "bg-[#059669]",
@@ -16,16 +20,30 @@ export function MetricCard({
     red: "bg-[#DC3545]",
   }[accent ?? "green"];
 
-  return (
-    <section className="min-h-[128px] min-w-0 border border-[#E2E8F0] bg-white px-5 py-4 rounded-md">
+  const content = (
+    <>
       <div className="flex items-center gap-2 text-[13px] font-medium text-[#64748B]">
         <span className={`h-2 w-2 rounded-full ${dot}`} />
         {label}
       </div>
-      <div className="mt-3 text-[30px] font-semibold leading-none tabular-nums text-[#1E293B]">{value}</div>
+      <div className="mt-3 text-[28px] font-semibold leading-none tabular-nums text-[#1E293B] sm:text-[30px]">{value}</div>
       <div className="mt-3 text-[12px] text-[#64748B]">{detail}</div>
-    </section>
+    </>
   );
+  const className = "block min-h-[128px] min-w-0 rounded-md border border-[#E2E8F0] bg-white px-5 py-4";
+  if (!href) return <section className={className}>{content}</section>;
+  return <Link href={href} className={`${className} hover:border-[#059669]`}>{content}</Link>;
+}
+
+export function StatusBadge({ label, tone }: { label: string; tone: "green" | "blue" | "orange" | "red" | "slate" }) {
+  const colors = {
+    green: "bg-[#E8F7F1] text-[#047857]",
+    blue: "bg-[#EFF6FF] text-[#1D4ED8]",
+    orange: "bg-[#FFF7ED] text-[#C2410C]",
+    red: "bg-[#FEF2F2] text-[#B91C1C]",
+    slate: "bg-[#F1F5F9] text-[#475569]",
+  }[tone];
+  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-medium ${colors}`}>{label}</span>;
 }
 
 export function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {

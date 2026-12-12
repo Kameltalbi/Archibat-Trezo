@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,16 +31,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [exerciseName, setExerciseName] = useState("Tous les exercices");
+  useEffect(() => {
+    void fetch("/api/v1/summary").then((response) => response.ok ? response.json() : null).then((summary) => {
+      setExerciseName(summary?.exerciseName || "Tous les exercices");
+    });
+  }, [pathname]);
 
   return (
     <div className="min-h-screen bg-[#F4F6F9]">
       <aside className={`${menuOpen ? "translate-x-0" : "-translate-x-full"} ${desktopSidebarOpen ? "lg:translate-x-0" : "lg:-translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-[232px] flex-col bg-[#142C3E] text-white transition-transform duration-200`}>
         <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-5">
-        <Link href="/tableau-de-bord" onClick={() => setMenuOpen(false)} className="flex items-center">
-          <div>
-            <div className="text-[17px] font-semibold leading-tight">Archibat Treso</div>
-            <div className="mt-1 text-[11px] text-slate-300">Pilotage commercial et financier</div>
-          </div>
+        <Link href="/tableau-de-bord" onClick={() => setMenuOpen(false)} className="flex min-w-0 items-center">
+          <img src="/brand/finbat.png" alt="FinBât" className="h-8 w-auto max-w-[148px] rounded-sm bg-white px-1.5 py-0.5" />
         </Link>
         <button onClick={() => { setMenuOpen(false); setDesktopSidebarOpen(false); }} className="flex h-9 w-9 items-center justify-center rounded-md text-slate-300 hover:bg-white/10" aria-label="Fermer le menu"><X size={20} /></button>
         </div>
@@ -48,7 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav className="flex-1 space-y-1 px-3 py-5" aria-label="Navigation principale">
           {navigation.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
@@ -83,10 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between border-b border-[#E2E8F0] bg-white px-4 md:h-[76px] md:px-7">
           <div className="flex items-center gap-2 md:gap-4">
             <button onClick={() => { setMenuOpen(true); setDesktopSidebarOpen(true); }} className={`${desktopSidebarOpen ? "lg:hidden" : "lg:flex"} flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] text-[#1E293B]`} aria-label="Ouvrir le menu"><Menu size={18} /></button>
-            <button className="flex h-9 items-center gap-2 rounded-md border border-[#E2E8F0] px-3 text-[13px] font-medium text-[#1E293B]">
-              2026
-              <ChevronDown size={15} />
-            </button>
+            <span className="flex h-9 items-center rounded-md border border-[#E2E8F0] px-3 text-[13px] font-medium text-[#1E293B]">{exerciseName}</span>
             <button className="hidden h-9 items-center gap-2 rounded-md border border-[#E2E8F0] px-3 text-[13px] text-[#64748B] sm:flex">
               <Search size={15} />
               Recherche

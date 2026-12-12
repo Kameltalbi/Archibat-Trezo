@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: archibat_treso
+      POSTGRES_USER: archibat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - finbat_postgres:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U archibat -d archibat_treso"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: finbat:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+      - easypanel
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: easypanel
+      traefik.http.routers.finbat-http.rule: Host(`finbat.archibat.info`)
+      traefik.http.routers.finbat-http.entrypoints: http
+      traefik.http.routers.finbat-http.middlewares: redirect-to-https@file
+      traefik.http.routers.finbat-http.service: finbat
+      traefik.http.routers.finbat.rule: Host(`finbat.archibat.info`)
+      traefik.http.routers.finbat.entrypoints: https
+      traefik.http.routers.finbat.tls: "true"
+      traefik.http.routers.finbat.tls.certresolver: letsencrypt
+      traefik.http.routers.finbat.service: finbat
+      traefik.http.services.finbat.loadbalancer.server.port: "3000"
+
+volumes:
+  finbat_postgres:
+
+networks:
+  internal:
+  easypanel:
+    external: true

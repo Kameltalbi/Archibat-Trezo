@@ -46,6 +46,7 @@ enum ExpenseStatus {
 }
 
 enum RecurrenceFrequency {
+  WEEKLY
   MONTHLY
   QUARTERLY
   SEMIANNUAL
@@ -95,6 +96,7 @@ model Organization {
   preferences        OrganizationPreferences?
   paymentMethods     PaymentMethod[]
   revenueCategories  RevenueCategory[]
+  recurringExpenses  RecurringExpense[]
 }
 
 model OrganizationProfile {
@@ -310,6 +312,7 @@ model Invoice {
   relaunches       Relaunch[]
 
   @@unique([organizationId, number])
+  @@index([saleId])
 }
 
 model Payment {
@@ -324,6 +327,8 @@ model Payment {
   reference      String?
   status         MovementStatus @default(PENDING)
   attachmentUrl  String?
+  movementId     String?   @unique
+  movement       FinancialMovement? @relation(fields: [movementId], references: [id])
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 }
@@ -376,12 +381,36 @@ model Expense {
   status              ExpenseStatus @default(PLANNED)
   comments            String?
   attachmentUrl       String?
+  recurringExpenseId  String?
+  recurringExpense    RecurringExpense? @relation(fields: [recurringExpenseId], references: [id], onDelete: SetNull)
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
+  settlements         ExpenseSettlement[]
+
+  @@index([recurringExpenseId])
+}
+
+model ExpenseSettlement {
+  id             String         @id @default(cuid())
+  expenseId      String
+  expense        Expense        @relation(fields: [expenseId], references: [id])
+  date           DateTime
+  amountMillimes Int
+  method         String
+  accountId      String?
+  account        FinancialAccount? @relation(fields: [accountId], references: [id])
+  reference      String?
+  status         MovementStatus @default(PENDING)
+  movementId     String?        @unique
+  movement       FinancialMovement? @relation(fields: [movementId], references: [id])
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 }
 
 model RecurringExpense {
   id              String               @id @default(cuid())
+  organizationId  String?
+  organization    Organization?        @relation(fields: [organizationId], references: [id])
   expenseTemplate String
   frequency       RecurrenceFrequency
   startDate       DateTime
@@ -392,6 +421,9 @@ model RecurringExpense {
   active          Boolean              @default(true)
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
+  expenses        Expense[]
+
+  @@index([organizationId])
 }
 
 model FinancialAccount {
@@ -400,12 +432,15 @@ model FinancialAccount {
   organization     Organization @relation(fields: [organizationId], references: [id])
   name             String
   type             AccountType
+  bankName         String?
+  accountNumber    String?
   initialMillimes  Int       @default(0)
   referenceDate    DateTime
   active           Boolean   @default(true)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   payments         Payment[]
+  settlements      ExpenseSettlement[]
   movements        FinancialMovement[]
 }
 
@@ -419,8 +454,13 @@ model FinancialMovement {
   status      MovementStatus      @default(PENDING)
   designation String
   reference   String?
+  transferGroupId String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
+  payment     Payment?
+  settlement  ExpenseSettlement?
+
+  @@index([transferGroupId])
 }
 
 model AuditLog {
@@ -435,4 +475,20 @@ model AuditLog {
   entityId   String
   oldValue   Json?
   newValue   Json?
+}
+
+/// Demandes commerciales de démonstration. Aucune donnée financière, aucune adresse IP.
+model DemoRequest {
+  id        String   @id @default(cuid())
+  fullName  String
+  company   String
+  jobTitle  String
+  phone     String
+  email     String
+  sector    String
+  message   String?
+  consentAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Inter } from "next/font/google";
-import { AppShell } from "@/components/app-shell";
+import { AppFrame } from "@/components/app-frame";
 import { PwaInstall } from "@/components/pwa-install";
 import "./globals.css";
 
@@ -10,13 +11,13 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Archibat Treso",
+  title: "FinBât",
   description: "Pilotage commercial et financier",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Archibat Treso",
+    title: "FinBât",
   },
   icons: {
     icon: [
@@ -38,8 +39,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="fr" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
-        <AppShell>{children}</AppShell>
-        <PwaInstall />
+        <Suspense fallback={null}>
+          <AppFrame>{children}</AppFrame>
+        </Suspense>
+        <Suspense fallback={null}>
+          <PwaInstall />
+        </Suspense>
       </body>
     </html>
   );

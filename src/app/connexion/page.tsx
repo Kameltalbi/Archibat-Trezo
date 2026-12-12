@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 
@@ -25,7 +26,7 @@ export default function ConnexionPage() {
     <main className="fixed inset-0 z-50 grid place-items-center bg-[#F4F6F9]">
       <form onSubmit={submit} className="mx-4 w-[calc(100%-2rem)] max-w-[380px] border border-[#E2E8F0] bg-white p-5 sm:p-7 rounded-md">
         <div className="mb-6">
-          <div className="text-[18px] font-semibold text-[#1E293B]">Archibat Treso</div>
+          <img src="/brand/finbat.png" alt="FinBât" className="h-11 w-auto" />
           <div className="mt-1 text-[13px] text-[#64748B]">Connexion à l’organisation</div>
         </div>
         <label className="block text-[13px] font-medium text-[#1E293B]">Email
@@ -36,6 +37,7 @@ export default function ConnexionPage() {
         </label>
         {error && <p className="mt-3 text-[13px] text-[#DC3545]">{error}</p>}
         <button disabled={loading} className="mt-5 h-10 w-full rounded-md bg-[#059669] text-[14px] font-semibold text-white disabled:opacity-60">{loading ? "Connexion..." : "Se connecter"}</button>
+        <Link href="/" className="mt-4 flex h-10 items-center justify-center text-[13px] font-medium text-[#64748B] hover:text-[#059669]">Retour à l’accueil</Link>
       </form>
     </main>
   );
