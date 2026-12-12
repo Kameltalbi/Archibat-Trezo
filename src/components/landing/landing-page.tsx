@@ -40,7 +40,7 @@ const FAQ = [
   { q: "Puis-je suivre les factures impayées ?", a: "Oui. L’écran Recouvrement affiche les créances ouvertes, les échéances échues, les règlements et les relances." },
   { q: "Puis-je consulter l’application sur mon téléphone ?", a: "Oui. Les écrans s’adaptent au smartphone, et l’application peut être installée sur l’écran d’accueil." },
   { q: "Comment bénéficier d’une démonstration ?", a: "Remplissez le formulaire. La demande est enregistrée et un conseiller Archibat vous recontacte. Aucun e-mail automatique n’est envoyé." },
-  { q: "Comment obtenir un accès ?", a: "L’accès s’ouvre après un échange commercial. Cette page n’affiche pas de tarif et ne propose pas d’inscription en ligne." },
+  { q: "Comment obtenir un accès ?", a: "Créez l’espace de votre entreprise depuis la page d’inscription. Un conseiller Archibat peut aussi vous accompagner après une demande de démonstration." },
 ];
 
 export function LandingPage({ year }: { year: number }) {

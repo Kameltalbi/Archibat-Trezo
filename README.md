@@ -34,8 +34,8 @@ Ouvrir <http://localhost:3000>.
 
 ## Authentification locale de démonstration
 
-- Email: `direction@archibat.local`
-- Mot de passe: `Archibat123`
+- Email: `kameltalbi.tn@gmail.com`
+- Mot de passe : défini sur le compte, il n’est pas stocké dans ce dépôt.
 
 Ce compte est destiné uniquement au développement local.
 

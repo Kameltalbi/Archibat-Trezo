@@ -11,12 +11,12 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { organizationId_email: { organizationId: organization.id, email: "direction@archibat.local" } },
+    where: { organizationId_email: { organizationId: organization.id, email: "kameltalbi.tn@gmail.com" } },
     update: {},
     create: {
       organizationId: organization.id,
       name: "Direction",
-      email: "direction@archibat.local",
+      email: "kameltalbi.tn@gmail.com",
       passwordHash: await bcrypt.hash("Archibat123", 12),
       role: Role.ADMIN,
     },

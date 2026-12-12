@@ -6,7 +6,7 @@ import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 
 export default function ConnexionPage() {
-  const [email, setEmail] = useState("direction@archibat.local");
+  const [email, setEmail] = useState("kameltalbi.tn@gmail.com");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,7 +37,8 @@ export default function ConnexionPage() {
         </label>
         {error && <p className="mt-3 text-[13px] text-[#DC3545]">{error}</p>}
         <button disabled={loading} className="mt-5 h-10 w-full rounded-md bg-[#059669] text-[14px] font-semibold text-white disabled:opacity-60">{loading ? "Connexion..." : "Se connecter"}</button>
-        <Link href="/" className="mt-4 flex h-10 items-center justify-center text-[13px] font-medium text-[#64748B] hover:text-[#059669]">Retour à l’accueil</Link>
+        <Link href="/inscription" className="mt-4 flex h-10 items-center justify-center text-[13px] font-medium text-[#059669]">Créer un compte</Link>
+        <Link href="/" className="flex h-8 items-center justify-center text-[13px] font-medium text-[#64748B] hover:text-[#059669]">Retour à l’accueil</Link>
       </form>
     </main>
   );

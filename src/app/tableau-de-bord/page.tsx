@@ -1,108 +1,181 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { PageHeader } from "@/components/page-header";
-import { MetricCard, Section } from "@/components/ui";
-import { formatDt } from "@/lib/finance";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CalendarDays, CircleAlert, TrendingUp, Users, Wallet } from "lucide-react";
+import { formatDtCompact, remainingMillimes } from "@/lib/finance";
 
 type Summary = {
-  exerciseName: string | null;
-  objectiveMillimes: number;
   salesHtMillimes: number;
-  salesMonthHtMillimes: number;
-  realizationRate: number | null;
-  invoicedTtcMillimes: number;
-  effectiveCollectionsMillimes: number;
-  pendingCollectionsMillimes: number;
-  unreconciledMillimes: number;
   openReceivablesMillimes: number;
   overdueMillimes: number;
-  expensesEngagedMillimes: number;
-  expensesPaidMillimes: number;
+  unreconciledMillimes: number;
   treasuryMillimes: number | null;
   accountsConfigured: boolean;
 };
 
-const empty: Summary = {
-  exerciseName: null,
-  objectiveMillimes: 0,
-  salesHtMillimes: 0,
-  salesMonthHtMillimes: 0,
-  realizationRate: null,
-  invoicedTtcMillimes: 0,
-  effectiveCollectionsMillimes: 0,
-  pendingCollectionsMillimes: 0,
-  unreconciledMillimes: 0,
-  openReceivablesMillimes: 0,
-  overdueMillimes: 0,
-  expensesEngagedMillimes: 0,
-  expensesPaidMillimes: 0,
-  treasuryMillimes: null,
-  accountsConfigured: false,
-};
+type Sale = { saleDate: string; htMillimes: number };
+type Movement = { date: string; amountMillimes: number; direction: string; status: string; transferGroupId?: string | null };
+type Invoice = { id: string; number: string; dueDate: string; ttcMillimes: number; receivedMillimes: number; withholdingMillimes: number; status: string; client?: { name: string } | null };
+type Expense = { id: string; designation: string; beneficiary?: string | null; toPayMillimes: number; paidMillimes: number; commitmentDate: string; contractDueDate?: string | null; predictedPaymentDate?: string | null; status: string };
+
+const RANGES = [
+  { id: "month", label: "Ce mois", phrase: "ce mois", months: 1 },
+  { id: "3m", label: "3 derniers mois", phrase: "les 3 derniers mois", months: 3 },
+  { id: "6m", label: "6 derniers mois", phrase: "les 6 derniers mois", months: 6 },
+  { id: "12m", label: "12 derniers mois", phrase: "les 12 derniers mois", months: 12 },
+];
+const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+function monthStart(today: Date, offset: number) {
+  return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1));
+}
+
+function inMonth(value: string, month: Date) {
+  const date = new Date(value);
+  return date.getUTCFullYear() === month.getUTCFullYear() && date.getUTCMonth() === month.getUTCMonth();
+}
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+}
 
 export default function TableauDeBordPage() {
-  const [summary, setSummary] = useState<Summary>(empty);
-  const [monthly, setMonthly] = useState<{ name: string; ht: number }[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [firstName, setFirstName] = useState("");
+  const [range, setRange] = useState("6m");
+  const today = useMemo(() => new Date(), []);
+  const months = RANGES.find((item) => item.id === range)?.months ?? 6;
+  const window = useMemo(() => Array.from({ length: months }, (_, index) => monthStart(today, index - months + 1)), [months, today]);
 
   useEffect(() => {
     void Promise.all([
-      fetch("/api/v1/summary").then((response) => (response.ok ? response.json() : empty)),
+      fetch("/api/v1/summary").then((response) => (response.ok ? response.json() : null)),
       fetch("/api/v1/sales").then((response) => (response.ok ? response.json() : [])),
-    ]).then(([nextSummary, sales]: [Summary, { saleDate: string; htMillimes: number }[]]) => {
+      fetch("/api/v1/movements").then((response) => (response.ok ? response.json() : [])),
+      fetch("/api/v1/invoices").then((response) => (response.ok ? response.json() : [])),
+      fetch("/api/v1/expenses").then((response) => (response.ok ? response.json() : [])),
+      fetch("/api/auth/session").then((response) => (response.ok ? response.json() : null)),
+    ]).then(([nextSummary, nextSales, nextMovements, nextInvoices, nextExpenses, session]) => {
       setSummary(nextSummary);
-      const now = new Date();
-      setMonthly(Array.from({ length: 6 }, (_, index) => {
-        const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + index, 1));
-        const value = sales.filter((item) => {
-          const saleDate = new Date(item.saleDate);
-          return saleDate.getUTCMonth() === date.getUTCMonth() && saleDate.getUTCFullYear() === date.getUTCFullYear();
-        }).reduce((sum, item) => sum + item.htMillimes, 0);
-        return { name: date.toLocaleDateString("fr-TN", { month: "short", timeZone: "UTC" }), ht: Math.round(value / 1000) };
-      }));
+      setSales(nextSales);
+      setMovements(nextMovements);
+      setInvoices(nextInvoices);
+      setExpenses(nextExpenses);
+      const name = String(session?.user?.name ?? "").trim().split(/\s+/)[0] ?? "";
+      setFirstName(name);
     });
   }, []);
 
-  const rate = summary.realizationRate === null ? "Objectif non défini" : `${Math.round(summary.realizationRate * 1000) / 10} %`;
+  const salesHt = sales.filter((sale) => window.some((month) => inMonth(sale.saleDate, month))).reduce((sum, sale) => sum + sale.htMillimes, 0);
+  const chart = window.map((month) => {
+    const rows = movements.filter((movement) => movement.status === "VALIDATED" && movement.direction !== "INTERNAL" && !movement.transferGroupId && inMonth(movement.date, month));
+    return {
+      name: `${MONTHS[month.getUTCMonth()].slice(0, 1).toUpperCase()}${MONTHS[month.getUTCMonth()].slice(1)}`,
+      encaissements: rows.filter((movement) => movement.direction === "IN").reduce((sum, movement) => sum + movement.amountMillimes, 0) / 1000,
+      decaissements: rows.filter((movement) => movement.direction === "OUT").reduce((sum, movement) => sum + movement.amountMillimes, 0) / 1000,
+    };
+  });
+  const todayStamp = Date.parse(`${today.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const upcoming = [
+    ...invoices.flatMap((invoice) => {
+      const remaining = remainingMillimes(invoice.ttcMillimes, invoice.receivedMillimes, invoice.withholdingMillimes);
+      const date = Date.parse(invoice.dueDate);
+      if (remaining <= 0 || invoice.status === "PAID" || date < todayStamp) return [];
+      return [{ id: invoice.id, href: `/recouvrement/${invoice.id}`, date: invoice.dueDate, label: invoice.client?.name || invoice.number, amount: remaining }];
+    }),
+    ...expenses.flatMap((expense) => {
+      const remaining = expense.toPayMillimes - expense.paidMillimes;
+      const raw = expense.predictedPaymentDate || expense.contractDueDate || expense.commitmentDate;
+      const date = Date.parse(raw);
+      if (remaining <= 0 || expense.status === "CANCELLED" || expense.status === "PAID" || date < todayStamp) return [];
+      return [{ id: expense.id, href: `/depenses/${expense.id}`, date: raw, label: expense.beneficiary || expense.designation, amount: remaining }];
+    }),
+  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
+
+  const treasury = summary?.accountsConfigured ? summary.treasuryMillimes ?? 0 : null;
 
   return (
-    <>
-      <PageHeader title="Tableau de bord" description={summary.exerciseName ? `Exercice ${summary.exerciseName}` : "Aucun exercice configuré : toutes les opérations sont prises en compte."} />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard href="/parametres" label="Objectif annuel HT" value={summary.objectiveMillimes > 0 ? formatDt(summary.objectiveMillimes) : "Non défini"} detail="Paramètres de l’exercice" accent="blue" />
-        <MetricCard href="/ventes" label="Chiffre d’affaires HT" value={formatDt(summary.salesHtMillimes)} detail="Ventes hors taxes" accent="green" />
-        <MetricCard href="/ventes" label="CA HT du mois" value={formatDt(summary.salesMonthHtMillimes)} detail={rate} />
-        <MetricCard href="/recouvrement" label="Montant facturé TTC" value={formatDt(summary.invoicedTtcMillimes)} detail="Factures émises" accent="orange" />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-semibold tracking-tight text-[#0F172A]">Bonjour{firstName ? ` ${firstName}` : ""}</h1>
+          <p className="text-[14px] text-[#64748B]">Votre activité financière en un coup d’œil</p>
+        </div>
+        <select value={range} onChange={(event) => setRange(event.target.value)} aria-label="Période" className="h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-[13px] text-[#1E293B]">
+          {RANGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard href="/tresorerie" label="Encaissements effectifs" value={formatDt(summary.effectiveCollectionsMillimes)} detail="Règlements rapprochés d’un compte" accent="green" />
-        <MetricCard href="/recouvrement?filtre=ouvertes" label="Créances ouvertes" value={formatDt(summary.openReceivablesMillimes)} detail="Solde restant à recouvrer" accent="blue" />
-        <MetricCard href="/recouvrement?filtre=echues" label="Créances échues" value={formatDt(summary.overdueMillimes)} detail="Échéance dépassée" accent="red" />
-        <MetricCard href="/tresorerie" label="Trésorerie disponible" value={summary.accountsConfigured && summary.treasuryMillimes !== null ? formatDt(summary.treasuryMillimes) : "Aucun compte configuré"} detail={summary.accountsConfigured ? "Soldes initiaux et mouvements validés" : "Configurer un compte"} accent="green" />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Kpi href="/tresorerie" icon={Wallet} label="Trésorerie disponible" value={treasury === null ? "Aucun compte" : formatDtCompact(treasury)} negative={treasury !== null && treasury < 0} />
+        <Kpi href="/recouvrement" icon={Users} label="Créances clients" value={formatDtCompact(summary?.openReceivablesMillimes ?? 0)} />
+        <Kpi href="/ventes" icon={TrendingUp} label="Chiffre d’affaires HT" value={formatDtCompact(salesHt)} />
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard href="/depenses" label="Dépenses engagées" value={formatDt(summary.expensesEngagedMillimes)} detail="Engagements hors annulés" accent="blue" />
-        <MetricCard href="/depenses?filtre=payees" label="Dépenses payées" value={formatDt(summary.expensesPaidMillimes)} detail="Paiements validés" accent="green" />
-        <MetricCard href="/recouvrement?filtre=attente" label="Effets non encaissés" value={formatDt(summary.pendingCollectionsMillimes)} detail="Chèques et effets en attente" accent="orange" />
-        <MetricCard href="/tresorerie?onglet=rapprochement" label="Règlements à rapprocher" value={formatDt(summary.unreconciledMillimes)} detail="Validés sans mouvement de trésorerie" accent="orange" />
-      </div>
-      <div className="mt-4">
-        <Section title="Chiffre d’affaires HT sur 6 mois" action={<Link href="/ventes" className="text-[13px] font-medium text-[#059669]">Voir les ventes</Link>}>
-          <div className="h-[260px] px-5 py-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthly}>
-                <CartesianGrid stroke="#E2E8F0" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 12, fill: "#64748B" }} />
-                <YAxis tick={{ fontSize: 12, fill: "#64748B" }} />
-                <Tooltip />
-                <Bar dataKey="ht" name="HT" fill="#10B981" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+
+      <section className="rounded-xl border border-[#E2E8F0] bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><TrendingUp size={16} className="text-[#059669]" /> Flux de trésorerie</h2>
+            <p className="mt-1 text-[13px] text-[#64748B]">Évolution des encaissements et décaissements sur {RANGES.find((item) => item.id === range)?.phrase}</p>
           </div>
-        </Section>
+          <div className="flex gap-4 text-[12px] text-[#64748B]">
+            <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#10B981]" /> Encaissements</span>
+            <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#F97316]" /> Décaissements</span>
+          </div>
+        </div>
+        <div className="h-[280px] px-2 pb-4 pt-2">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chart}>
+              <CartesianGrid stroke="#E2E8F0" vertical={false} />
+              <XAxis dataKey="name" tick={{ fontSize: 12, fill: "#64748B" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 12, fill: "#64748B" }} axisLine={false} tickLine={false} width={48} />
+              <Tooltip formatter={(value, name) => [formatDtCompact(Math.round(Number(value) * 1000)), name === "encaissements" ? "Encaissements" : "Décaissements"]} />
+              <Area type="monotone" dataKey="encaissements" stroke="#10B981" fill="#10B981" fillOpacity={0.15} strokeWidth={2} />
+              <Area type="monotone" dataKey="decaissements" stroke="#F97316" fill="#F97316" fillOpacity={0.12} strokeWidth={2} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><CircleAlert size={16} className="text-[#059669]" /> À surveiller</h2>
+          <div className="mt-4 space-y-3 text-[14px]">
+            <Link href="/recouvrement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Créances échues</span><span className="font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(summary?.overdueMillimes ?? 0)}</span></Link>
+            <Link href="/tresorerie?onglet=rapprochement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Règlements à rapprocher</span><span className="font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(summary?.unreconciledMillimes ?? 0)}</span></Link>
+          </div>
+        </section>
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><CalendarDays size={16} className="text-[#059669]" /> Prochaines échéances</h2>
+          {upcoming.length === 0 ? <p className="mt-4 text-[13px] text-[#64748B]">Aucune échéance à venir.</p> : (
+            <div className="mt-4 space-y-3">
+              {upcoming.map((item) => (
+                <Link key={`${item.href}-${item.id}`} href={item.href} className="flex items-center justify-between gap-3 text-[14px]">
+                  <span className="text-[#64748B]">{dayLabel(item.date)}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-[#0F172A]">{item.label}</span>
+                  <span className="font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(item.amount)}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
-    </>
+    </div>
+  );
+}
+
+function Kpi({ href, icon: Icon, label, value, negative = false }: { href: string; icon: typeof Wallet; label: string; value: string; negative?: boolean }) {
+  return (
+    <Link href={href} className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+      <div className="flex items-center gap-2 text-[13px] text-[#64748B]"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]"><Icon size={16} /></span>{label}</div>
+      <div className={`mt-3 text-[28px] font-semibold tabular-nums ${negative ? "text-[#DC2626]" : "text-[#0F172A]"}`}>{value}</div>
+    </Link>
   );
 }

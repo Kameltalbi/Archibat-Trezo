@@ -40,6 +40,7 @@ export function PublicHeader({ onDemo }: { onDemo?: () => void }) {
           ))}
         </nav>
         <div className="flex items-center gap-2 sm:gap-3">
+          <Link href="/inscription" className="hidden h-10 items-center px-2 text-[14px] font-medium text-[#163042] md:inline-flex">S’inscrire</Link>
           <Link href="/connexion" className="hidden h-10 items-center px-2 text-[14px] font-medium text-[#163042] md:inline-flex">Se connecter</Link>
           <DemoControl onDemo={onDemo} className="inline-flex h-10 items-center rounded-full bg-[#149447] px-3 text-[13px] font-semibold text-white hover:bg-[#0F7A3A] sm:px-4 sm:text-[14px]">
             <span className="sm:hidden">Démo</span>
@@ -56,6 +57,7 @@ export function PublicHeader({ onDemo }: { onDemo?: () => void }) {
             {LINKS.map((link) => (
               <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-[16px] font-medium text-[#163042]">{link.label}</Link>
             ))}
+            <Link href="/inscription" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-[16px] font-medium text-[#163042]">S’inscrire</Link>
             <Link href="/connexion" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-[16px] font-medium text-[#163042]">Se connecter</Link>
             <DemoControl onDemo={onDemo ? () => { setOpen(false); onDemo(); } : undefined} className="mt-2 inline-flex h-11 items-center justify-center rounded-full bg-[#149447] px-4 text-[15px] font-semibold text-white">
               Demander une démo
@@ -92,6 +94,7 @@ export function PublicFooter({ year }: { year: number }) {
           <Link href="/#fonctionnalites" className="py-1 hover:text-[#163042]">Fonctionnalités</Link>
           <Link href="/#avantages" className="py-1 hover:text-[#163042]">Avantages</Link>
           <Link href="/#faq" className="py-1 hover:text-[#163042]">FAQ</Link>
+          <Link href="/inscription" className="py-1 hover:text-[#163042]">S’inscrire</Link>
           <Link href="/connexion" className="py-1 hover:text-[#163042]">Se connecter</Link>
           <Link href="/mentions-legales" className="py-1 hover:text-[#163042]">Mentions légales</Link>
           <Link href="/confidentialite" className="py-1 hover:text-[#163042]">Confidentialité</Link>
