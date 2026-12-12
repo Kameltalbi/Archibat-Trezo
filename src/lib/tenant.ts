@@ -4,7 +4,9 @@ import { auth } from "@/auth";
 
 export async function getTenantContext(request?: NextRequest) {
   if (request) {
-    const token = await getToken({ req: request, secret: process.env.AUTH_SECRET });
+    const forwarded = request.headers.get("x-forwarded-proto") ?? "";
+    const secureCookie = forwarded.split(",")[0].trim() === "https" || request.nextUrl.protocol === "https:";
+    const token = await getToken({ req: request, secret: process.env.AUTH_SECRET, secureCookie });
     if (token?.organizationId && token?.sub) {
       return {
         organizationId: String(token.organizationId),
