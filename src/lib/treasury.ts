@@ -301,9 +301,14 @@ export type ScheduleItem = {
 type PromiseSource = { promisedDate?: string | Date | null; promiseMillimes?: number | null };
 
 function nextPromise(relaunches: PromiseSource[] | undefined, today: string | Date) {
-  return (relaunches ?? [])
-    .filter((item) => item.promisedDate && (item.promiseMillimes ?? 0) > 0 && dayStamp(item.promisedDate) >= dayStamp(today))
-    .sort((a, b) => dayStamp(a.promisedDate ?? 0) - dayStamp(b.promisedDate ?? 0))[0];
+  const todayDay = dayStamp(today);
+  const dated = (relaunches ?? []).flatMap((item) => {
+    if (!item.promisedDate || (item.promiseMillimes ?? 0) <= 0) return [];
+    const stamp = dayStamp(item.promisedDate);
+    return stamp >= todayDay ? [{ item, stamp }] : [];
+  });
+  dated.sort((a, b) => a.stamp - b.stamp);
+  return dated[0]?.item;
 }
 
 export function buildSchedule(input: {
