@@ -60,9 +60,10 @@ export function movementLabel(status: string) {
 }
 
 export function statusTone(status: string): "green" | "blue" | "orange" | "red" | "slate" {
-  if (status === "PAID" || status === "VALIDATED" || status === "INVOICED") return "green";
-  if (status === "PARTIALLY_PAID" || status === "COMMITTED" || status === "CONFIRMED" || status === "PENDING") return "orange";
-  if (status === "OVERDUE" || status === "DISPUTED" || status === "CANCELLED") return "red";
+  if (status === "CANCELLED") return "slate";
+  if (status === "PAID" || status === "VALIDATED" || status === "INVOICED" || status === "PAYMENT_CONFIRMED") return "green";
+  if (status === "OVERDUE" || status === "DISPUTED") return "red";
+  if (status === "PARTIALLY_PAID" || status === "COMMITTED" || status === "PENDING" || status === "TO_COLLECT" || status === "TO_FOLLOW_UP" || status === "PROMISE_TO_PAY" || status === "PLANNED") return "orange";
   return "blue";
 }
 

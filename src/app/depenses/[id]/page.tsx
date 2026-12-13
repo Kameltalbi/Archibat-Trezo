@@ -89,8 +89,8 @@ export default function DepenseDetailPage() {
 
   return (
     <>
-      <nav className="mb-4 flex gap-2 text-[13px] text-[#64748B]"><Link href="/depenses">Dépenses</Link><span>›</span><span className="text-[#1E293B]">{expense.designation}</span></nav>
-      <PageHeader title={current.designation} description={`${current.category?.name ?? "Sans catégorie"} · ${formatDate(current.commitmentDate)}`} action={<div className="flex items-center gap-2"><StatusBadge label={expenseLabel(current.status)} tone={statusTone(current.status)} /><Link href="/depenses" className="flex h-9 items-center gap-2 rounded-md border border-[#E2E8F0] bg-white px-3 text-[13px] text-[#1E293B]"><ArrowLeft size={16} /> Retour</Link></div>} />
+      <nav className="mb-4 hidden gap-2 text-[13px] text-[#64748B] lg:flex"><Link href="/depenses">Dépenses</Link><span>›</span><span className="text-[#1E293B]">{expense.designation}</span></nav>
+      <PageHeader mobile="title" title={current.designation} description={`${current.category?.name ?? "Sans catégorie"} · ${formatDate(current.commitmentDate)}`} status={<StatusBadge label={expenseLabel(current.status)} tone={statusTone(current.status)} />} action={<Link href="/depenses" aria-label="Retour" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[13px] text-[#1E293B] lg:h-9 lg:w-auto lg:gap-2 lg:rounded-md lg:px-3"><ArrowLeft size={16} /><span className="hidden lg:inline">Retour</span></Link>} />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Info label="Engagé" value={formatDt(current.toPayMillimes)} />
         <Info label="Payé" value={formatDt(current.paidMillimes)} />
@@ -106,9 +106,9 @@ export default function DepenseDetailPage() {
           </div>
         ))}
         {canWrite && remaining > 0 && current.status !== "CANCELLED" && (
-          <form id="paiement" key={current.paidMillimes} onSubmit={submit} className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
+          <form id="paiement" key={current.paidMillimes} onSubmit={submit} className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E2E8F0] pt-4 md:grid-cols-2">
             <label className="text-[13px] font-medium">Date<input name="date" required type="date" defaultValue={(current.predictedPaymentDate || current.commitmentDate).slice(0, 10)} className="mt-1 h-10 w-full rounded-md border border-[#E2E8F0] px-3" /></label>
-            <label className="text-[13px] font-medium">Montant<input name="amount" required type="number" min="0.001" max={(remaining / 1000).toFixed(3)} step="0.001" defaultValue={(remaining / 1000).toFixed(3)} className="mt-1 h-10 w-full rounded-md border border-[#E2E8F0] px-3" /></label>
+            <label className="text-[13px] font-medium">Montant<input name="amount" required type="number" inputMode="decimal" min="0.001" max={(remaining / 1000).toFixed(3)} step="0.001" defaultValue={(remaining / 1000).toFixed(3)} className="mt-1 h-10 w-full rounded-md border border-[#E2E8F0] px-3" /></label>
             <label className="text-[13px] font-medium">Mode<select name="method" className="mt-1 h-10 w-full rounded-md border border-[#E2E8F0] px-3"><option>Virement bancaire</option><option>Chèque</option><option>Espèces</option><option>Autre</option></select></label>
             <label className="text-[13px] font-medium">Compte<select name="accountId" required={status === "VALIDATED"} className="mt-1 h-10 w-full rounded-md border border-[#E2E8F0] px-3"><option value="">{accounts.length === 0 ? "Aucun compte configuré" : "Sélectionner"}</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
             <label className="text-[13px] font-medium">Référence<input name="reference" className="mt-1 h-10 w-full rounded-md border border-[#E2E8F0] px-3" /></label>

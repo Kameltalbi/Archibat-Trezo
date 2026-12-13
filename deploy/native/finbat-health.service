@@ -1,0 +1,6 @@
+[Unit]
+Description=FinBat service, backup and disk health
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/finbat/health.sh
+UMask=0077

@@ -44,19 +44,25 @@ button {
   touch-action: manipulation;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 1023px) {
   button,
-  input,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   select,
-  textarea,
-  a {
+  textarea {
     min-height: 44px;
   }
 
-  input,
+  input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
     font-size: 16px;
+    scroll-margin-bottom: 40vh;
+  }
+}
+
+@media (max-width: 640px) {
+  a {
+    min-height: 44px;
   }
 
   table,
@@ -67,4 +73,23 @@ button {
 
 .trezo-public a {
   min-height: unset;
+}
+
+@media (max-width: 1023px) {
+  .form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    background: #fff;
+    padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .form-actions > * {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+  }
 }

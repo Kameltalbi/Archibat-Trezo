@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, Handshake, Landmark, Wallet } from "lucide-react";
-import { formatDate, formatDt, movementLabel } from "@/lib/finance";
+import { formatDate, formatDt, invoiceLabel, movementLabel, statusTone } from "@/lib/finance";
+import { StatusBadge } from "@/components/ui";
 import { useCan } from "@/lib/use-access";
 
 type Account = { id: string; name: string; type: string; active?: boolean };
@@ -19,10 +20,11 @@ type Payment = {
   movementId?: string | null;
   account?: Account | null;
 };
-type Relaunch = { id: string; date: string; method: string; response: string | null; comments: string | null };
+type Relaunch = { id: string; date: string; method: string; response: string | null; comments: string | null; promiseMillimes?: number | null; promisedDate?: string | null };
 type Invoice = {
   id: string;
   number: string;
+  status: string;
   ttcMillimes: number;
   receivedMillimes: number;
   withholdingMillimes: number;
@@ -81,10 +83,19 @@ export default function RecouvrementDetailPage() {
   const remaining = invoice.ttcMillimes - invoice.receivedMillimes - invoice.withholdingMillimes;
   const unassigned = invoice.payments.filter((payment) => payment.status === "VALIDATED" && !payment.movementId);
   const paymentLabel = invoice.receivedMillimes <= 0 ? "Aucun règlement" : remaining > 0 ? "Règlement partiel" : "Règlement";
+  const promises = (invoice.relaunches ?? []).filter((relaunch) => relaunch.promisedDate || (relaunch.promiseMillimes ?? 0) > 0);
 
   return (
     <div className="mx-auto max-w-[1080px]">
-      <nav className="mb-4 flex flex-wrap items-center gap-2 text-[13px] text-[#64748B]" aria-label="Fil d’Ariane">
+      <div className="mb-3 flex items-start gap-2 lg:hidden">
+        <Link href="/recouvrement" aria-label="Retour" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#1E293B]"><ArrowLeft size={18} /></Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-[18px] font-semibold leading-tight text-[#1E293B]">{invoice.client?.name ?? invoice.number}</h1>
+          <p className="mt-0.5 text-[13px] text-[#64748B]">{invoice.number}</p>
+        </div>
+        <StatusBadge label={invoiceLabel(invoice.status)} tone={statusTone(invoice.status)} />
+      </div>
+      <nav className="mb-4 hidden flex-wrap items-center gap-2 text-[13px] text-[#64748B] lg:flex" aria-label="Fil d’Ariane">
         <Link href="/ventes" className="hover:text-[#1E293B]">Ventes</Link>
         <span aria-hidden="true">›</span>
         <Link href="/recouvrement" className="hover:text-[#1E293B]">Factures</Link>
@@ -92,7 +103,7 @@ export default function RecouvrementDetailPage() {
         <span className="font-medium text-[#1E293B]">{invoice.number}</span>
       </nav>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="hidden flex-wrap items-center justify-between gap-3 lg:flex">
         <h1 className="text-[28px] font-semibold tracking-tight text-[#1E293B]">Suivi de la facture</h1>
         <Link href="/recouvrement" className="flex h-9 items-center gap-2 rounded-md border border-[#E2E8F0] bg-white px-3 text-[13px] text-[#1E293B]">
           <ArrowLeft size={16} /> Retour
@@ -101,7 +112,7 @@ export default function RecouvrementDetailPage() {
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E8F7F1] text-[#059669]"><Landmark size={20} /></span>
-        <span className="text-[22px] font-semibold text-[#1E293B]">{invoice.client?.name ?? "Client non renseigné"}</span>
+        <span className="min-w-0 break-words text-[18px] font-semibold text-[#1E293B] lg:text-[22px]">{invoice.client?.name ?? "Client non renseigné"}</span>
         <span className="text-[#CBD5E1]" aria-hidden="true">|</span>
         {invoice.client ? <Link href={`/clients/${invoice.client.id}`} className="inline-flex items-center gap-1 text-[14px] font-medium text-[#059669]">Voir la fiche client <ExternalLink size={14} /></Link> : null}
       </div>
@@ -111,21 +122,21 @@ export default function RecouvrementDetailPage() {
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E8F7F1] text-[#059669]"><FileText size={18} /></span>
           <div>
             <div className="text-[13px] text-[#64748B]">Facturé TTC</div>
-            <div className="text-[20px] font-semibold tabular-nums text-[#1E293B]">{formatDt(invoice.ttcMillimes)}</div>
+            <div className="break-words text-[clamp(16px,4.5vw,20px)] font-semibold tabular-nums text-[#1E293B]">{formatDt(invoice.ttcMillimes)}</div>
           </div>
         </article>
         <article className="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-white px-4 py-4">
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E8F7F1] text-[#059669]"><CheckCircle2 size={18} /></span>
           <div>
             <div className="text-[13px] text-[#64748B]">Déjà réglé</div>
-            <div className="text-[20px] font-semibold tabular-nums text-[#1E293B]">{formatDt(invoice.receivedMillimes)}</div>
+            <div className="break-words text-[clamp(16px,4.5vw,20px)] font-semibold tabular-nums text-[#1E293B]">{formatDt(invoice.receivedMillimes)}</div>
           </div>
         </article>
         <article className="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-white px-4 py-4">
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FDECEC] text-[#DC3545]"><Wallet size={18} /></span>
           <div>
             <div className="text-[13px] text-[#64748B]">Reste à payer</div>
-            <div className="text-[20px] font-semibold tabular-nums text-[#1E293B]">{formatDt(remaining)}</div>
+            <div className="break-words text-[clamp(16px,4.5vw,20px)] font-semibold tabular-nums text-[#1E293B]">{formatDt(remaining)}</div>
           </div>
         </article>
       </div>
@@ -175,10 +186,26 @@ export default function RecouvrementDetailPage() {
         <section className="mt-4 rounded-lg border border-[#E2E8F0] bg-white px-5 py-4">
           <h2 className="text-[16px] font-semibold text-[#1E293B]">Relances</h2>
           {invoice.relaunches?.map((relaunch) => (
-            <p key={relaunch.id} className="mt-2 text-[13px] text-[#64748B]">{formatDate(relaunch.date)} · {relaunch.method}{relaunch.response ? ` · ${relaunch.response}` : ""}{relaunch.comments ? ` · ${relaunch.comments}` : ""}</p>
+            <p key={relaunch.id} className="mt-2 break-words text-[13px] text-[#64748B]">{formatDate(relaunch.date)} · {relaunch.method}{relaunch.response ? ` · ${relaunch.response}` : ""}{relaunch.comments ? ` · ${relaunch.comments}` : ""}</p>
           ))}
         </section>
       )}
+
+      <section className="mt-4 rounded-lg border border-[#E2E8F0] bg-white px-5 py-4">
+        <h2 className="text-[16px] font-semibold text-[#1E293B]">Promesses de règlement</h2>
+        {promises.length === 0 ? <p className="mt-2 text-[13px] text-[#64748B]">Aucune promesse enregistrée.</p> : promises.map((relaunch) => (
+          <p key={relaunch.id} className="mt-2 break-words text-[13px] text-[#1E293B]">{relaunch.promisedDate ? formatDate(relaunch.promisedDate) : formatDate(relaunch.date)} · {relaunch.promiseMillimes ? formatDt(relaunch.promiseMillimes) : "Montant non précisé"}{relaunch.comments ? ` · ${relaunch.comments}` : ""}</p>
+        ))}
+      </section>
+
+      <div className="mt-4 rounded-lg border border-[#E2E8F0] bg-white px-5 py-4">
+        <div className="text-[13px] text-[#64748B]">Solde restant</div>
+        <div className="mt-1 break-words text-[24px] font-semibold tabular-nums text-[#1E293B]">{formatDt(remaining)}</div>
+        {canWrite ? <div className="form-actions mt-4 flex flex-col gap-2 sm:flex-row">
+          <Link href={`/recouvrement/${invoice.id}/modifier`} className="flex h-11 items-center justify-center rounded-lg border border-[#E2E8F0] px-4 text-[14px]">Modifier</Link>
+          <Link href={`/recouvrement/nouveau?facture=${invoice.id}`} className="flex h-11 items-center justify-center rounded-lg bg-[#059669] px-4 text-[14px] font-medium text-white">Enregistrer un règlement</Link>
+        </div> : null}
+      </div>
 
       {unassigned.length > 0 && (
         <section className="mt-4 flex flex-col gap-4 rounded-lg border border-[#F3E2B8] bg-[#FFF8EB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">

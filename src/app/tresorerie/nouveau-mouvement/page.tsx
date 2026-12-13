@@ -58,7 +58,7 @@ export default function NouveauMouvementPage() {
             <button type="button" onClick={() => setKind("transfer")} disabled={accounts.length < 2} className={`h-10 rounded-md text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-40 ${kind === "transfer" ? "bg-[#142C3E] text-white" : "border border-[#E2E8F0] text-[#64748B]"}`}>Virement interne</button>
           </div>
           <p className="mt-3 text-[12px] text-[#64748B]">Les encaissements clients et les paiements de dépenses se saisissent dans leurs modules, pour éviter une seconde écriture.</p>
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             {kind === "manual" ? (
               <label className="text-[13px] font-medium sm:col-span-2">Compte
                 <select name="accountId" required className={field}><option value="">Sélectionner</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select>
@@ -70,7 +70,7 @@ export default function NouveauMouvementPage() {
               </>
             )}
             <label className="text-[13px] font-medium sm:col-span-2">Montant
-              <input name="amount" required type="number" min="0.001" step="0.001" className="mt-1.5 h-14 w-full rounded-md border border-[#E2E8F0] px-3 text-[28px] font-semibold tabular-nums" />
+              <input name="amount" required type="number" inputMode="decimal" min="0.001" step="0.001" className="mt-1.5 h-14 w-full rounded-md border border-[#E2E8F0] px-3 text-[28px] font-semibold tabular-nums" />
             </label>
             <label className="text-[13px] font-medium">Date
               <input name="date" required type="date" value={date} onChange={(event) => setDate(event.target.value)} suppressHydrationWarning className={field} />

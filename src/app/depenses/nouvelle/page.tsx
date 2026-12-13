@@ -167,8 +167,8 @@ export default function NouvelleDepensePage() {
             <label className="text-[13px] font-medium text-[#1E293B]">Projet
               <select name="projectId" className={field}><option value="">Sans projet</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
             </label>
-            <label className="text-[13px] font-medium text-[#1E293B]">Montant HT<input name="ht" type="number" min="0" step="0.001" className={`${field} tabular-nums`} /></label>
-            <label className="text-[13px] font-medium text-[#1E293B]">TVA<input name="vat" type="number" min="0" step="0.001" className={`${field} tabular-nums`} /></label>
+            <label className="text-[13px] font-medium text-[#1E293B]">Montant HT<input name="ht" type="number" inputMode="decimal" min="0" step="0.001" className={`${field} tabular-nums`} /></label>
+            <label className="text-[13px] font-medium text-[#1E293B]">TVA<input name="vat" type="number" inputMode="decimal" min="0" step="0.001" className={`${field} tabular-nums`} /></label>
             <label className="text-[13px] font-medium text-[#1E293B]">Date d’engagement<input name="commitmentDate" type="date" className={field} /></label>
             <label className="text-[13px] font-medium text-[#1E293B]">Échéance contractuelle<input name="contractDueDate" type="date" className={field} /></label>
             <label className="text-[13px] font-medium text-[#1E293B] md:col-span-2">Commentaire<textarea name="comments" rows={3} className="mt-1.5 w-full rounded-md border border-[#E2E8F0] px-3 py-2 text-[13px]" /></label>
@@ -176,7 +176,7 @@ export default function NouvelleDepensePage() {
         </details>
 
         {error && <p className="mt-4 text-[13px] text-[#DC3545]">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="form-actions mt-5 flex justify-end gap-2">
           <Link href="/depenses" className="flex h-10 items-center rounded-md border border-[#E2E8F0] px-4 text-[13px]">Annuler</Link>
           <button className="h-10 rounded-md bg-[#059669] px-4 text-[13px] font-medium text-white">Enregistrer</button>
         </div>

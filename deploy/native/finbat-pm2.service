@@ -1,0 +1,31 @@
+[Unit]
+Description=FinBat PM2 runtime
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=forking
+User=finbat
+Group=finbat
+WorkingDirectory=/var/lib/finbat
+Environment=PM2_HOME=/var/lib/finbat/.pm2
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+PIDFile=/var/lib/finbat/.pm2/pm2.pid
+ExecStart=/usr/local/bin/pm2 resurrect
+ExecReload=/usr/local/bin/pm2 reload all
+ExecStop=/usr/local/bin/pm2 kill
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/finbat /var/www/finbat/shared/logs /var/www/finbat/shared/uploads /var/www/finbat/releases
+# Release code is root-owned and not writable by finbat; only runtime cache directories are writable.
+RestrictSUIDSGID=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

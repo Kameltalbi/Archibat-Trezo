@@ -20,17 +20,19 @@ export function MetricCard({
     red: "bg-[#DC3545]",
   }[accent ?? "green"];
 
+  const mobileSize = value.length >= 16 ? "text-[12px]" : value.length >= 13 ? "text-[13px]" : value.length >= 11 ? "text-[15px]" : "text-[20px]";
+  const valueColor = accent === "red" ? "text-[#1E293B] max-lg:text-[#DC3545]" : "text-[#1E293B]";
   const content = (
     <>
-      <div className="flex items-center gap-2 text-[13px] font-medium text-[#64748B]">
-        <span className={`h-2 w-2 rounded-full ${dot}`} />
-        {label}
+      <div className="flex items-start gap-2 text-[12px] font-medium leading-snug text-[#64748B] lg:text-[13px]">
+        <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${dot}`} />
+        <span className="min-w-0 break-words">{label}</span>
       </div>
-      <div className="mt-3 text-[28px] font-semibold leading-none tabular-nums text-[#1E293B] sm:text-[30px]">{value}</div>
-      <div className="mt-3 text-[12px] text-[#64748B]">{detail}</div>
+      <div className={`mt-2 font-semibold leading-tight tabular-nums break-words lg:mt-3 lg:text-[30px] lg:leading-none ${mobileSize} ${valueColor}`}>{value}</div>
+      <div className="mt-3 hidden text-[12px] text-[#64748B] lg:block">{detail}</div>
     </>
   );
-  const className = "block min-h-[128px] min-w-0 rounded-md border border-[#E2E8F0] bg-white px-5 py-4";
+  const className = "block min-w-0 rounded-xl border border-[#E2E8F0] bg-white px-3 py-3 lg:min-h-[128px] lg:rounded-md lg:px-5 lg:py-4";
   if (!href) return <section className={className}>{content}</section>;
   return <Link href={href} className={`${className} hover:border-[#059669]`}>{content}</Link>;
 }
@@ -43,12 +45,12 @@ export function StatusBadge({ label, tone }: { label: string; tone: "green" | "b
     red: "bg-[#FEF2F2] text-[#B91C1C]",
     slate: "bg-[#F1F5F9] text-[#475569]",
   }[tone];
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-medium ${colors}`}>{label}</span>;
+  return <span className={`inline-flex max-w-full rounded-full px-2 py-0.5 text-center text-[11px] font-medium leading-tight break-words lg:text-[12px] ${colors}`}>{label}</span>;
 }
 
-export function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, action, children, className = "" }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className="border border-[#E2E8F0] bg-white rounded-md">
+    <section className={`rounded-md border border-[#E2E8F0] bg-white ${className}`}>
       <div className="flex h-12 items-center justify-between border-b border-[#E2E8F0] px-5">
         <h2 className="text-[16px] font-semibold text-[#1E293B]">{title}</h2>
         {action}

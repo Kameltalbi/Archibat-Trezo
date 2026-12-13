@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, CalendarRange, ChevronDown, ChevronRight, Landmark, Plus, Wallet } from "lucide-react";
 import { RowMenu } from "@/components/row-menu";
+import { CardLine, FilterSheet, MobileCardList, RecordCard, saveListScroll } from "@/components/responsive";
 import { StatusBadge } from "@/components/ui";
 import { formatDate, formatDtCompact, formatSignedDt, movementLabel, statusTone } from "@/lib/finance";
 import {
@@ -110,7 +111,7 @@ function StepChart({ points }: { points: { stamp: number; millimes: number }[] }
           <rect x={Math.min(x(points.length - 1) - 78, width - 96)} y={y(last.millimes) - 26} width="86" height="20" rx="6" fill={last.millimes < 0 ? "#DC2626" : "#059669"} />
           <text x={Math.min(x(points.length - 1) - 35, width - 53)} y={y(last.millimes) - 12} textAnchor="middle" fontSize="11" fill="white" fontWeight="600">{formatDtCompact(last.millimes).replace(" DT", "")}</text>
         </g>
-        {points.map((point, index) => <rect key={point.stamp} x={x(index) - 6} y={pad.t} width="12" height={height - pad.t - pad.b} fill="transparent" onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(null)} />)}
+        {points.map((point, index) => <rect key={point.stamp} x={x(index) - 8} y={pad.t} width="16" height={height - pad.t - pad.b} fill="transparent" onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === index ? null : index)} />)}
       </svg>
       {active && <div className="pointer-events-none absolute left-3 top-2 rounded-md bg-[#142C3E] px-2 py-1 text-[12px] text-white">{dayLabel(new Date(active.stamp).toISOString())} · {formatDtCompact(active.millimes)}</div>}
     </div>
@@ -173,6 +174,7 @@ export default function TresoreriePage() {
   const [horizonStart, setHorizonStart] = useState(initial.start);
   const [horizonEnd, setHorizonEnd] = useState(initial.end);
   const [notice, setNotice] = useState("");
+  const [movementFilters, setMovementFilters] = useState(false);
   const [choices, setChoices] = useState<Record<string, { accountId: string; createMovement: boolean }>>({});
   const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -388,7 +390,7 @@ export default function TresoreriePage() {
   return (
     <>
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <h1 className="text-[26px] font-semibold leading-none text-[#1E293B]">Trésorerie</h1>
+        <h1 className="hidden text-[26px] font-semibold leading-none text-[#1E293B] lg:block">Trésorerie</h1>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <button type="button" onClick={() => setPeriodOpen((open) => !open)} className={`${field} inline-flex items-center gap-2`}><CalendarRange size={15} className="text-[#64748B]" />{periodTitle(preset, start)}<ChevronDown size={14} /></button>
@@ -451,7 +453,23 @@ export default function TresoreriePage() {
               <div className="mt-3 text-[22px] font-semibold leading-none tabular-nums sm:text-[26px]">{formatDtCompact(net)}</div>
             </button>
           </div>
-          <section className="rounded-xl border border-[#E2E8F0] bg-white">
+          <section className="lg:hidden">
+            <h2 className="mb-2.5 text-[16px] font-semibold text-[#1E293B]">Comptes financiers</h2>
+            <div className="space-y-2.5">
+              {view.rows.map((row) => {
+                const account = accounts.find((item) => item.id === row.id);
+                return (
+                  <RecordCard key={row.id} href={`/tresorerie?onglet=mouvements&compte=${row.id}${start ? `&debut=${start}` : ""}${end ? `&fin=${end}` : ""}`} onNavigate={() => { setAccountId(row.id); setTab("mouvements"); setPage(1); saveListScroll("tresorerie"); }} title={row.name} badge={<StatusBadge label={row.closingMillimes < 0 ? "Déficit" : "Disponible"} tone={row.closingMillimes < 0 ? "red" : "green"} />}>
+                    <CardLine>{row.type === "CASH" ? "Caisse" : "Banque"}{account?.bankName ? ` · ${account.bankName}` : ""}</CardLine>
+                    <CardLine>Solde de début {formatDtCompact(row.openingMillimes)}</CardLine>
+                    <CardLine>Entrées {formatDtCompact(row.inflowMillimes)} · Sorties {formatDtCompact(row.outflowMillimes)}</CardLine>
+                    <CardLine emphasize>Solde disponible {formatDtCompact(row.closingMillimes)}</CardLine>
+                  </RecordCard>
+                );
+              })}
+            </div>
+          </section>
+          <section className="hidden rounded-xl border border-[#E2E8F0] bg-white lg:block">
             {view.rows.map((row) => {
               const rowTone = toneOf(row.closingMillimes, threshold);
               return (
@@ -459,7 +477,7 @@ export default function TresoreriePage() {
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#F8FAFC] text-[#142C3E]">{row.type === "CASH" ? <Banknote size={16} /> : <Landmark size={16} />}</span>
                     <div className="min-w-0">
-                      <div className="truncate text-[14px] font-semibold">{row.name}</div>
+                      <div className="text-[14px] font-semibold">{row.name}</div>
                       <div className="text-[12px] text-[#64748B]">Solde de début {formatDtCompact(row.openingMillimes)} · Solde de fin {formatDtCompact(row.closingMillimes)}</div>
                     </div>
                   </div>
@@ -518,29 +536,72 @@ export default function TresoreriePage() {
         <section className="rounded-xl border border-[#E2E8F0] bg-white">
           <div className="grid grid-cols-1 gap-2 border-b border-[#E2E8F0] p-3 sm:grid-cols-2 xl:grid-cols-4">
             <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Rechercher" className={field} aria-label="Recherche" />
-            <select value={origin} onChange={(event) => { setOrigin(event.target.value); setPage(1); writeQuery({ origin: event.target.value }); }} className={field} aria-label="Origine">
+            <button type="button" onClick={() => setMovementFilters(true)} className="h-11 rounded-xl border border-[#E2E8F0] bg-white px-3 text-[14px] lg:hidden">Filtres{[origin, status, direction].filter(Boolean).length ? ` (${[origin, status, direction].filter(Boolean).length})` : ""}</button>
+            <select value={origin} onChange={(event) => { setOrigin(event.target.value); setPage(1); writeQuery({ origin: event.target.value }); }} className={`${field} hidden lg:block`} aria-label="Origine">
               <option value="">Toutes les origines</option>
               <option value="recouvrement">Recouvrement</option>
               <option value="depense">Dépense</option>
               <option value="virement">Virement interne</option>
               <option value="manuel">Manuel</option>
             </select>
-            <select value={direction} onChange={(event) => { setDirection(event.target.value); setPage(1); writeQuery({ direction: event.target.value }); }} className={field} aria-label="Type">
+            <select value={direction} onChange={(event) => { setDirection(event.target.value); setPage(1); writeQuery({ direction: event.target.value }); }} className={`${field} hidden lg:block`} aria-label="Type">
               <option value="">Tous les types</option>
               <option value="IN">Entrées</option>
               <option value="OUT">Sorties</option>
               <option value="externe">Hors virements internes</option>
             </select>
-            <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); writeQuery({ status: event.target.value }); }} className={field} aria-label="Statut">
+            <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); writeQuery({ status: event.target.value }); }} className={`${field} hidden lg:block`} aria-label="Statut">
               <option value="">Tous les statuts</option>
               <option value="VALIDATED">Validé</option>
               <option value="PENDING">En attente</option>
               <option value="CANCELLED">Annulé</option>
             </select>
           </div>
+          <FilterSheet open={movementFilters} onClose={() => setMovementFilters(false)} onReset={() => { setOrigin(""); setStatus(""); setDirection(""); setQuery(""); setPage(1); writeQuery({ origin: "", status: "", direction: "" }); setMovementFilters(false); }}>
+            <label className="block text-[13px] font-medium text-[#64748B]">Origine
+              <select value={origin} onChange={(event) => { setOrigin(event.target.value); setPage(1); writeQuery({ origin: event.target.value }); }} className="mt-1 h-11 w-full rounded-xl border border-[#E2E8F0] px-3">
+                <option value="">Toutes les origines</option>
+                <option value="recouvrement">Recouvrement</option>
+                <option value="depense">Dépense</option>
+                <option value="virement">Virement interne</option>
+                <option value="manuel">Manuel</option>
+              </select>
+            </label>
+            <label className="block text-[13px] font-medium text-[#64748B]">Type
+              <select value={direction} onChange={(event) => { setDirection(event.target.value); setPage(1); writeQuery({ direction: event.target.value }); }} className="mt-1 h-11 w-full rounded-xl border border-[#E2E8F0] px-3">
+                <option value="">Tous les types</option>
+                <option value="IN">Entrées</option>
+                <option value="OUT">Sorties</option>
+                <option value="externe">Hors virements internes</option>
+              </select>
+            </label>
+            <label className="block text-[13px] font-medium text-[#64748B]">Statut
+              <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); writeQuery({ status: event.target.value }); }} className="mt-1 h-11 w-full rounded-xl border border-[#E2E8F0] px-3">
+                <option value="">Tous les statuts</option>
+                <option value="VALIDATED">Validé</option>
+                <option value="PENDING">En attente</option>
+                <option value="CANCELLED">Annulé</option>
+              </select>
+            </label>
+          </FilterSheet>
           <div className="flex flex-wrap justify-between gap-2 border-b border-[#E2E8F0] px-4 py-2 text-[12px] text-[#64748B]"><span>Entrées {formatDtCompact(listedIn)}</span><span>Sorties {formatDtCompact(listedOut)}</span></div>
           {listed.length === 0 ? <p className="px-4 py-8 text-[13px] text-[#64748B]">Aucun mouvement sur cette sélection.</p> : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="space-y-2.5 p-3 lg:hidden">
+              {visibleMovements.map((movement) => {
+                const linked = movement.payment?.invoice?.id ? `/recouvrement/${movement.payment.invoice.id}` : movement.settlement?.expense?.id ? `/depenses/${movement.settlement.expense.id}` : `/tresorerie/mouvements/${movement.id}`;
+                const signed = movement.direction === "OUT" ? -movement.amountMillimes : movement.direction === "IN" ? movement.amountMillimes : 0;
+                const origin = originOf(movement) === "recouvrement" ? "Recouvrement" : originOf(movement) === "depense" ? "Dépense" : originOf(movement) === "virement" ? "Virement interne" : "Manuel";
+                return (
+                  <RecordCard key={movement.id} href={canWrite && !movement.payment?.invoice?.id && !movement.settlement?.expense?.id ? `/tresorerie/mouvements/${movement.id}` : linked} onNavigate={() => saveListScroll("tresorerie")} title={movement.designation} badge={<StatusBadge label={movementLabel(movement.status)} tone={statusTone(movement.status)} />}>
+                    <CardLine>{formatDate(movement.date)} · {movement.account?.name ?? "Compte non renseigné"}</CardLine>
+                    <CardLine>{origin}</CardLine>
+                    <CardLine emphasize><span className={signed < 0 ? "text-[#DC2626]" : "text-[#059669]"}>{formatSignedDt(signed)}</span></CardLine>
+                  </RecordCard>
+                );
+              })}
+            </div>
+            <div className="hidden overflow-x-auto lg:block">
               <div className="grid min-w-[980px] grid-cols-12 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-[12px] font-medium text-[#64748B]"><div className="col-span-1">Date</div><div className="col-span-3">Désignation</div><div className="col-span-2">Compte</div><div className="col-span-1">Origine</div><div className="col-span-1 text-right">Entrée</div><div className="col-span-1 text-right">Sortie</div><div className="col-span-1 text-right">Solde après</div><div className="col-span-1">Statut</div><div className="col-span-1 text-right">Actions</div></div>
               {visibleMovements.map((movement) => {
                 const linked = movement.payment?.invoice?.id ? `/recouvrement/${movement.payment.invoice.id}` : movement.settlement?.expense?.id ? `/depenses/${movement.settlement.expense.id}` : "";
@@ -559,6 +620,7 @@ export default function TresoreriePage() {
                 );
               })}
             </div>
+            </>
           )}
           {listed.length > PAGE_SIZE && (
             <div className="flex items-center justify-between px-4 py-3 text-[13px]">
@@ -583,7 +645,16 @@ export default function TresoreriePage() {
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><div className="text-[12px] text-[#64748B]">Solde net attendu</div><div className="mt-1 text-[20px] font-semibold tabular-nums">{formatSignedDt(scheduleCollect - schedulePay)}</div></div>
           </div>
           {accountId && unassigned.length > 0 && <p className="text-[12px] text-[#C2410C]">Les échéances sans compte ne sont pas additionnées au compte sélectionné. Elles restent listées ci-dessous.</p>}
-          <section className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
+          <MobileCardList title="Échéancier" empty={(accountId ? scheduleRows : scopedRows).length === 0 ? <p className="py-8 text-center text-[13px] text-[#64748B]">Aucune échéance sur cette fenêtre.</p> : null}>
+            {(accountId ? scheduleRows : scopedRows).map((item) => (
+              <RecordCard key={item.id} href={item.href} onNavigate={() => saveListScroll("tresorerie")} title={item.party || item.label} badge={<StatusBadge label={STATUS_LABEL[item.status]} tone={item.status === "retard" ? "red" : item.status === "partielle" || item.status === "reprogrammer" ? "orange" : "blue"} />}>
+                <CardLine>{formatDate(item.date)} · {item.label}</CardLine>
+                <CardLine>{item.origin}</CardLine>
+                <CardLine emphasize><span className={item.direction === "OUT" ? "text-[#DC2626]" : "text-[#059669]"}>{formatSignedDt(item.direction === "IN" ? item.amountMillimes : -item.amountMillimes)}</span></CardLine>
+              </RecordCard>
+            ))}
+          </MobileCardList>
+          <section className="hidden overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white lg:block">
             <div className="grid min-w-[920px] grid-cols-12 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-[12px] font-medium text-[#64748B]"><div className="col-span-2">Date prévue</div><div className="col-span-2">Client ou fournisseur</div><div className="col-span-2">Désignation</div><div className="col-span-1">Origine</div><div className="col-span-1 text-right">Encaissement</div><div className="col-span-1 text-right">Décaissement</div><div className="col-span-2 text-right">Solde prévisionnel</div><div className="col-span-1">Statut</div></div>
             {(accountId ? scheduleRows : scopedRows).length === 0 ? <p className="px-4 py-8 text-[13px] text-[#64748B]">Aucune échéance sur cette fenêtre.</p> : (accountId ? scheduleRows : scopedRows).map((item) => (
               <Link key={item.id} href={item.href} className="grid min-w-[920px] grid-cols-12 items-center border-b border-[#E2E8F0] px-4 py-2.5 text-[13px] hover:bg-[#F8FAFC]">
@@ -606,7 +677,7 @@ export default function TresoreriePage() {
             const blocked = selected ? openingBlocksMovement(item.date, selected.referenceDate) : false;
             const duplicate = movements.some((movement) => sameMovement(item, movement));
             return (
-              <form key={item.key} onSubmit={(event) => { event.preventDefault(); void assign(item); }} className="grid grid-cols-1 gap-3 border-b border-[#E2E8F0] px-4 py-3 last:border-b-0 lg:grid-cols-[1.3fr_1fr_auto] lg:items-start">
+              <form key={item.key} onSubmit={(event) => { event.preventDefault(); void assign(item); }} className="mx-3 my-2.5 grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] px-3.5 py-3 last:border-b lg:mx-0 lg:my-0 lg:grid-cols-[1.3fr_1fr_auto] lg:items-start lg:rounded-none lg:border-0 lg:border-b lg:px-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium"><Link href={item.href} className="text-[#059669]">{item.kind === "payment" ? "Règlement client" : "Paiement fournisseur"} · {item.title}</Link>{!item.accountId && <span className="rounded-full bg-[#F8FAFC] px-2 py-0.5 text-[11px] text-[#64748B]">Sans compte</span>}{duplicate && <span className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[11px] text-[#B91C1C]">Risque de doublon</span>}</div>
                   <div className="mt-1 text-[12px] text-[#64748B]">{formatDate(item.date)} · {formatDtCompact(item.amountMillimes)} · {item.method}</div>
@@ -635,7 +706,7 @@ function ScheduleLine({ item }: { item: ScheduleItem }) {
   return (
     <Link href={item.href} className="grid grid-cols-[72px_1fr_auto] items-center gap-2 border-b border-[#E2E8F0] px-4 py-2.5 text-[13px] last:border-b-0 hover:bg-[#F8FAFC]">
       <span className="text-[#64748B]">{dayLabel(item.date, true)}</span>
-      <span className="min-w-0"><span className="block truncate font-medium">{item.label}</span><span className="block truncate text-[12px] text-[#64748B]">{item.party} · {item.origin}</span></span>
+      <span className="min-w-0"><span className="block break-words font-medium">{item.label}</span><span className="block break-words text-[12px] text-[#64748B]">{item.party} · {item.origin}</span></span>
       <span className={`font-semibold tabular-nums ${item.direction === "IN" ? "text-[#059669]" : "text-[#DC2626]"}`}>{formatSignedDt(item.direction === "IN" ? item.amountMillimes : -item.amountMillimes)}</span>
     </Link>
   );

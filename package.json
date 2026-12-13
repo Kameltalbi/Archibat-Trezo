@@ -23,7 +23,6 @@
     "lucide-react": "^1.90.0",
     "next": "16.5.1",
     "next-auth": "^5.0.0-beta.32",
-    "prisma": "6.14.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "recharts": "^3.11.3",
@@ -40,6 +39,19 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "3.2.4"
+    "vitest": "3.2.7",
+    "prisma": "6.14.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.6"
+    },
+    "exceljs": {
+      "unzipper": "0.12.5"
+    },
+    "vitest": {
+      "tinypool": "2.1.2"
+    }
   }
 }

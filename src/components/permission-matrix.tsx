@@ -5,15 +5,15 @@ import { PAGES, columnState, setColumn, setEdit, setView, type AccessMap } from 
 
 export function PermissionMatrix({ access, locked = false, onChange }: { access: AccessMap; locked?: boolean; onChange: (access: AccessMap) => void }) {
   return (
-    <div className="overflow-hidden rounded-md border border-[#E2E8F0]">
-      <div className="grid grid-cols-[1fr_88px_88px] bg-[#F8FAFC] px-3 py-2 text-[12px] font-medium text-[#64748B]">
+    <div className="min-w-0 rounded-md border border-[#E2E8F0]">
+      <div className="grid grid-cols-[minmax(0,1fr)_4.75rem_4.5rem] bg-[#F8FAFC] px-3 py-2 text-[12px] font-medium text-[#64748B]">
         <div>Page</div>
         <ColumnHeader label="Consulter" state={columnState(access, "view")} disabled={locked} onChange={(checked) => onChange(setColumn(access, "view", checked))} />
         <ColumnHeader label="Éditer" state={columnState(access, "edit")} disabled={locked} onChange={(checked) => onChange(setColumn(access, "edit", checked))} />
       </div>
       {PAGES.map((page) => (
-        <div key={page.id} className="grid grid-cols-[1fr_88px_88px] items-center border-t border-[#E2E8F0] px-3 py-2 text-[13px]">
-          <div className="text-[#1E293B]">{page.label}</div>
+        <div key={page.id} className="grid grid-cols-[minmax(0,1fr)_4.75rem_4.5rem] items-center border-t border-[#E2E8F0] px-3 py-2 text-[13px]">
+          <div className="min-w-0 break-words text-[#1E293B]">{page.label}</div>
           <div className="flex justify-center"><Check checked={access[page.id].view} disabled={locked} onChange={(checked) => onChange(setView(access, page.id, checked))} label={`Consulter ${page.label}`} /></div>
           <div className="flex justify-center">{page.editable ? <Check checked={access[page.id].edit} disabled={locked} onChange={(checked) => onChange(setEdit(access, page.id, checked))} label={`Éditer ${page.label}`} /> : <span className="text-[12px] text-[#94A3B8]">—</span>}</div>
         </div>

@@ -56,8 +56,13 @@ export default function TableauDeBordPage() {
   const [movements, setMovements] = useState<Movement[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [firstName, setFirstName] = useState("");
+  const firstName = gate.name.trim().split(/\s+/)[0] ?? "";
   const [range, setRange] = useState("6m");
+  useEffect(() => {
+    const saved = sessionStorage.getItem("finbat-dashboard-range");
+    if (saved && RANGES.some((item) => item.id === saved)) setRange(saved);
+  }, []);
+  useEffect(() => { sessionStorage.setItem("finbat-dashboard-range", range); }, [range]);
   const today = useMemo(() => new Date(), []);
   const months = RANGES.find((item) => item.id === range)?.months ?? 6;
   const window = useMemo(() => Array.from({ length: months }, (_, index) => monthStart(today, index - months + 1)), [months, today]);
@@ -65,7 +70,7 @@ export default function TableauDeBordPage() {
   useEffect(() => {
     if (!gate.ready) return;
     let cancel = false;
-    const take = (url: string, apply: (data: any) => void) => {
+    const take = <T,>(url: string, apply: (data: T) => void) => {
       void fetch(url).then((response) => (response.ok ? response.json() : null)).then((data) => {
         if (!cancel && data) apply(data);
       });
@@ -75,7 +80,6 @@ export default function TableauDeBordPage() {
     if (canView(gate.access, "treasury")) take("/api/v1/movements?vue=liste", setMovements);
     if (canView(gate.access, "collections")) take("/api/v1/invoices?vue=liste", setInvoices);
     if (canView(gate.access, "expenses")) take("/api/v1/expenses?vue=liste", setExpenses);
-    setFirstName(gate.name.trim().split(/\s+/)[0] ?? "");
     return () => { cancel = true; };
   }, [gate.ready, gate.access, gate.name]);
 
@@ -110,8 +114,8 @@ export default function TableauDeBordPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] font-semibold tracking-tight text-[#0F172A]">Bonjour{firstName ? ` ${firstName}` : ""}</h1>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold tracking-tight text-[#0F172A] lg:text-[28px]">Bonjour{firstName ? ` ${firstName}` : ""}</h1>
           <p className="text-[14px] text-[#64748B]">Votre activité financière en un coup d’œil</p>
         </div>
         <select value={range} onChange={(event) => setRange(event.target.value)} aria-label="Période" className="h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-[13px] text-[#1E293B]">
@@ -119,7 +123,7 @@ export default function TableauDeBordPage() {
         </select>
       </div>
 
-      <div className={`grid grid-cols-1 gap-4 ${[showTreasury, showCollections, showSales].filter(Boolean).length > 1 ? "md:grid-cols-2" : ""} ${[showTreasury, showCollections, showSales].filter(Boolean).length > 2 ? "xl:grid-cols-3" : ""}`}>
+      <div className={([showTreasury, showCollections, showSales].filter(Boolean).length > 1 ? "grid grid-cols-2 gap-2.5 max-[340px]:grid-cols-1 lg:gap-4" : "grid grid-cols-1 gap-4") + ([showTreasury, showCollections, showSales].filter(Boolean).length > 2 ? " xl:grid-cols-3" : "")}>
         {showTreasury && <Kpi href="/tresorerie" icon={Wallet} label="Trésorerie disponible" value={summary === null ? "…" : treasury === null ? "Aucun compte" : formatDtCompact(treasury)} negative={treasury !== null && treasury < 0} />}
         {showCollections && <Kpi href="/recouvrement" icon={Users} label="Créances clients" value={summary === null ? "…" : formatDtCompact(summary.openReceivablesMillimes)} />}
         {showSales && <Kpi href="/ventes" icon={TrendingUp} label="Chiffre d’affaires HT" value={formatDtCompact(salesHt)} />}
@@ -136,13 +140,13 @@ export default function TableauDeBordPage() {
             <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#F97316]" /> Décaissements</span>
           </div>
         </div>
-        <div className="h-[280px] px-2 pb-4 pt-2">
+        <div className="h-[220px] px-1 pb-3 pt-2 lg:h-[280px] lg:px-2 lg:pb-4">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chart}>
+            <AreaChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#E2E8F0" vertical={false} />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: "#64748B" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: "#64748B" }} axisLine={false} tickLine={false} width={48} />
-              <Tooltip formatter={(value, name) => [formatDtCompact(Math.round(Number(value) * 1000)), name === "encaissements" ? "Encaissements" : "Décaissements"]} />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+              <YAxis tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} width={36} />
+              <Tooltip trigger="click" formatter={(value, name) => [formatDtCompact(Math.round(Number(value) * 1000)), name === "encaissements" ? "Encaissements" : "Décaissements"]} />
               <Area type="monotone" dataKey="encaissements" stroke="#10B981" fill="#10B981" fillOpacity={0.15} strokeWidth={2} />
               <Area type="monotone" dataKey="decaissements" stroke="#F97316" fill="#F97316" fillOpacity={0.12} strokeWidth={2} />
             </AreaChart>
@@ -155,9 +159,9 @@ export default function TableauDeBordPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {(showCollections || showTreasury) && <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
           <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><CircleAlert size={16} className="text-[#059669]" /> À surveiller</h2>
-          <div className="mt-4 space-y-3 text-[14px]">
-            {showCollections && <Link href="/recouvrement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Créances échues</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.overdueMillimes)}</span></Link>}
-            {showTreasury && <Link href="/tresorerie?onglet=rapprochement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Règlements à rapprocher</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.unreconciledMillimes)}</span></Link>}
+          <div className="mt-4 space-y-2.5 text-[14px]">
+            {showCollections && <Link href="/recouvrement" className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] px-3 py-3 lg:rounded-none lg:border-0 lg:px-0 lg:py-0"><span className="text-[#475569]">Créances échues</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.overdueMillimes)}</span></Link>}
+            {showTreasury && <Link href="/tresorerie?onglet=rapprochement" className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] px-3 py-3 lg:rounded-none lg:border-0 lg:px-0 lg:py-0"><span className="text-[#475569]">Règlements à rapprocher</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.unreconciledMillimes)}</span></Link>}
           </div>
         </section>}
         {(showCollections || showExpenses) && <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
@@ -165,10 +169,10 @@ export default function TableauDeBordPage() {
           {upcoming.length === 0 ? <p className="mt-4 text-[13px] text-[#64748B]">Aucune échéance à venir.</p> : (
             <div className="mt-4 space-y-3">
               {upcoming.map((item) => (
-                <Link key={`${item.href}-${item.id}`} href={item.href} className="flex items-center justify-between gap-3 text-[14px]">
-                  <span className="text-[#64748B]">{dayLabel(item.date)}</span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-[#0F172A]">{item.label}</span>
-                  <span className="font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(item.amount)}</span>
+                <Link key={`${item.href}-${item.id}`} href={item.href} className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] px-3 py-3 text-[14px] lg:rounded-none lg:border-0 lg:px-0 lg:py-0">
+                  <span className="shrink-0 text-[#64748B]">{dayLabel(item.date)}</span>
+                  <span className="min-w-0 flex-1 break-words font-medium text-[#0F172A]">{item.label}</span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(item.amount)}</span>
                 </Link>
               ))}
             </div>
@@ -181,9 +185,9 @@ export default function TableauDeBordPage() {
 
 function Kpi({ href, icon: Icon, label, value, negative = false }: { href: string; icon: typeof Wallet; label: string; value: string; negative?: boolean }) {
   return (
-    <Link href={href} className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-      <div className="flex items-center gap-2 text-[13px] text-[#64748B]"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]"><Icon size={16} /></span>{label}</div>
-      <div className={`mt-3 text-[28px] font-semibold tabular-nums ${negative ? "text-[#DC2626]" : "text-[#0F172A]"}`}>{value}</div>
+    <Link href={href} className="min-w-0 rounded-xl border border-[#E2E8F0] bg-white p-3 lg:p-5">
+      <div className="flex items-start gap-2 text-[12px] leading-snug text-[#64748B] lg:text-[13px]"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]"><Icon size={16} /></span><span className="min-w-0 break-words">{label}</span></div>
+      <div className={`mt-3 text-[clamp(16px,4.8vw,28px)] font-semibold leading-tight break-words tabular-nums ${negative ? "text-[#DC2626]" : "text-[#0F172A]"}`}>{value}</div>
     </Link>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { formatDate, formatDt } from "@/lib/finance";
 
@@ -29,8 +30,9 @@ export default function ClientDetailPage() {
 
   return (
     <>
-      <nav className="mb-4 flex gap-2 text-[13px] text-[#64748B]"><Link href="/clients">Clients</Link><span>›</span><span className="text-[#1E293B]">{client.name}</span></nav>
-      <PageHeader title={client.name} description={[client.taxId, client.email, client.phone].filter(Boolean).join(" · ") || "Fiche client"} />
+      <nav className="mb-4 hidden gap-2 text-[13px] text-[#64748B] lg:flex"><Link href="/clients">Clients</Link><span>›</span><span className="text-[#1E293B]">{client.name}</span></nav>
+      <PageHeader mobile="title" title={client.name} description={[client.taxId, client.email, client.phone].filter(Boolean).join(" · ") || "Fiche client"} action={<Link href="/clients" aria-label="Retour" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#1E293B] lg:h-9 lg:w-auto lg:gap-2 lg:rounded-md lg:px-3"><ArrowLeft size={16} /><span className="hidden lg:inline">Retour</span></Link>} />
+      {client.phone ? <a href={`tel:${client.phone}`} className="mb-3 inline-flex text-[14px] font-medium text-[#059669] lg:hidden">{client.phone}</a> : null}
       <section className="rounded-md border border-[#E2E8F0] bg-white">
         <h2 className="border-b border-[#E2E8F0] px-5 py-4 text-[16px] font-semibold">Ventes et factures</h2>
         {sales.length === 0 ? <p className="px-5 py-6 text-[13px] text-[#64748B]">Aucune vente pour ce client.</p> : sales.map((sale) => (

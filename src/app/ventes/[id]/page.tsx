@@ -44,10 +44,10 @@ export default function VenteDetailPage() {
 
   return (
     <>
-      <nav className="mb-4 flex flex-wrap items-center gap-2 text-[13px] text-[#64748B]">
+      <nav className="mb-4 hidden flex-wrap items-center gap-2 text-[13px] text-[#64748B] lg:flex">
         <Link href="/ventes" className="hover:text-[#1E293B]">Ventes</Link><span>›</span><span className="text-[#1E293B]">{sale.designation}</span>
       </nav>
-      <PageHeader title={sale.designation} description={formatDate(sale.saleDate)} action={<div className="flex items-center gap-2"><StatusBadge label={saleLabel(sale.status)} tone={statusTone(sale.status)} /><Link href="/ventes" className="flex h-9 items-center gap-2 rounded-md border border-[#E2E8F0] bg-white px-3 text-[13px] text-[#1E293B]"><ArrowLeft size={16} /> Retour</Link></div>} />
+      <PageHeader mobile="title" title={sale.designation} description={formatDate(sale.saleDate)} status={<StatusBadge label={saleLabel(sale.status)} tone={statusTone(sale.status)} />} action={<Link href="/ventes" aria-label="Retour" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[13px] text-[#1E293B] lg:h-9 lg:w-auto lg:gap-2 lg:rounded-md lg:px-3"><ArrowLeft size={16} /><span className="hidden lg:inline">Retour</span></Link>} />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Info label="Client" value={sale.client ? <Link href={`/clients/${sale.client.id}`} className="text-[#059669]">{sale.client.name}</Link> : "Sans client"} />
         <Info label="Activité" value={sale.activity?.name ?? "—"} />

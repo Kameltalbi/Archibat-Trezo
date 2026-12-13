@@ -66,8 +66,8 @@ export default function NouveauReglementPage() {
             </select>
           </label>
           <label className="text-[13px] font-medium">Date effective<input name="date" required type="date" className="mt-2 h-10 w-full rounded-md border border-[#E2E8F0] px-3" /></label>
-          <label className="text-[13px] font-medium">Montant<input name="amount" required type="number" min="0.001" step="0.001" className="mt-2 h-10 w-full rounded-md border border-[#E2E8F0] px-3 tabular-nums" /></label>
-          <label className="text-[13px] font-medium">Retenue à la source<input name="withholding" type="number" min="0" step="0.001" defaultValue="0" className="mt-2 h-10 w-full rounded-md border border-[#E2E8F0] px-3 tabular-nums" /></label>
+          <label className="text-[13px] font-medium">Montant<input name="amount" required type="number" inputMode="decimal" min="0.001" step="0.001" className="mt-2 h-10 w-full rounded-md border border-[#E2E8F0] px-3 tabular-nums" /></label>
+          <label className="text-[13px] font-medium">Retenue à la source<input name="withholding" type="number" inputMode="decimal" min="0" step="0.001" defaultValue="0" className="mt-2 h-10 w-full rounded-md border border-[#E2E8F0] px-3 tabular-nums" /></label>
           <label className="text-[13px] font-medium">Mode de règlement
             <select name="method" className="mt-2 h-10 w-full rounded-md border border-[#E2E8F0] px-3">
               <option>Virement bancaire</option><option>Chèque</option><option>Effet</option><option>Espèces</option><option>Autre</option>

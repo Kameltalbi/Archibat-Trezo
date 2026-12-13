@@ -21,6 +21,30 @@ import {
   X,
 } from "lucide-react";
 
+function pageTitle(pathname: string) {
+  if (pathname.startsWith("/tableau-de-bord")) return "Tableau de bord";
+  if (pathname.startsWith("/ventes/nouvelle")) return "Nouvelle vente";
+  if (pathname.includes("/ventes/") && pathname.endsWith("/modifier")) return "Modifier la vente";
+  if (pathname.startsWith("/ventes/")) return "Vente";
+  if (pathname.startsWith("/ventes")) return "Ventes";
+  if (pathname.startsWith("/recouvrement/nouveau")) return "Nouveau règlement";
+  if (pathname.includes("/recouvrement/") && pathname.endsWith("/modifier")) return "Modifier la facture";
+  if (pathname.startsWith("/recouvrement/")) return "Créance";
+  if (pathname.startsWith("/recouvrement")) return "Recouvrement";
+  if (pathname.startsWith("/depenses/nouvelle")) return "Nouvelle dépense";
+  if (pathname.includes("/depenses/") && pathname.endsWith("/modifier")) return "Modifier la dépense";
+  if (pathname.startsWith("/depenses/")) return "Dépense";
+  if (pathname.startsWith("/depenses")) return "Dépenses";
+  if (pathname.startsWith("/clients/nouveau")) return "Nouveau client";
+  if (pathname.startsWith("/clients/")) return "Client";
+  if (pathname.startsWith("/clients")) return "Clients";
+  if (pathname.startsWith("/tresorerie/nouveau-mouvement")) return "Nouveau mouvement";
+  if (pathname.startsWith("/tresorerie/mouvements/")) return "Mouvement";
+  if (pathname.startsWith("/tresorerie")) return "Trésorerie";
+  if (pathname.startsWith("/parametres")) return "Paramètres";
+  return "FinBât";
+}
+
 const navigation = [
   { href: "/tableau-de-bord", label: "Tableau de bord", icon: LayoutDashboard, page: "dashboard" as const },
   { href: "/ventes", label: "Ventes", icon: BarChart3, page: "sales" as const },
@@ -86,6 +110,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="border-t border-white/10 p-3">
+          <div className="mb-2 rounded-md px-3 py-2 lg:hidden">
+            <div className="text-[14px] font-medium">{gate.name || "Compte"}</div>
+            <div className="text-[12px] text-slate-400">{gate.role ? ROLE_LABELS[gate.role] : ""}</div>
+            <div className="mt-2 text-[13px] text-slate-300">Exercice · {exerciseName}</div>
+            {gate.ready && canView(gate.access, "settings") && <Link href="/parametres?section=exercice" onClick={() => setMenuOpen(false)} className="mt-2 inline-flex text-[13px] text-[#6EE7B7]">Exercice et budget</Link>}
+          </div>
           {gate.ready && canView(gate.access, "clients") && <Link href="/clients" onClick={() => setMenuOpen(false)} className="flex h-10 w-full items-center gap-3 rounded-md px-3 text-[13px] text-slate-300 hover:bg-white/8">
             <ContactRound size={17} />
             Clients
@@ -100,17 +130,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {menuOpen && <button aria-label="Masquer l'arrière-plan du menu" onClick={() => setMenuOpen(false)} className="fixed inset-0 z-40 bg-slate-950/30 lg:hidden" />}
 
-      <main className={`min-h-screen transition-[margin] duration-200 ${desktopSidebarOpen ? "lg:ml-[232px]" : "lg:ml-0"}`}>
-        <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between border-b border-[#E2E8F0] bg-white px-4 md:h-[76px] md:px-7">
-          <div className="flex items-center gap-2 md:gap-4">
-            <button onClick={() => { setMenuOpen(true); setDesktopSidebarOpen(true); }} className={`${desktopSidebarOpen ? "lg:hidden" : "lg:flex"} flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] text-[#1E293B]`} aria-label="Ouvrir le menu"><Menu size={18} /></button>
-            <span className="flex h-9 items-center rounded-md border border-[#E2E8F0] px-3 text-[13px] font-medium text-[#1E293B]">{exerciseName}</span>
-            <button className="hidden h-9 items-center gap-2 rounded-md border border-[#E2E8F0] px-3 text-[13px] text-[#64748B] sm:flex">
+      <main className={`min-h-screen min-w-0 transition-[margin] duration-200 ${desktopSidebarOpen ? "lg:ml-[232px]" : "lg:ml-0"}`}>
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#E2E8F0] bg-white px-3 lg:h-[76px] lg:px-7">
+          <div className="flex items-center gap-2 lg:gap-4">
+            <button onClick={() => { setMenuOpen(true); setDesktopSidebarOpen(true); }} className={`${desktopSidebarOpen ? "lg:hidden" : "lg:flex"} flex h-11 w-11 items-center justify-center rounded-md border border-[#E2E8F0] text-[#1E293B] lg:h-9 lg:w-9`} aria-label="Ouvrir le menu"><Menu size={18} /></button>
+            <span className="hidden h-9 items-center rounded-md border border-[#E2E8F0] px-3 text-[13px] font-medium text-[#1E293B] lg:flex">{exerciseName}</span>
+            <button className="hidden h-9 items-center gap-2 rounded-md border border-[#E2E8F0] px-3 text-[13px] text-[#64748B] lg:flex">
               <Search size={15} />
               Recherche
             </button>
           </div>
-          <div className="flex items-center gap-2 md:gap-5">
+          <h1 className="pointer-events-none absolute left-16 right-16 text-center text-[16px] font-semibold leading-tight text-[#142C3E] lg:hidden">{pageTitle(pathname)}</h1>
+          <div className="flex items-center gap-2 lg:gap-5">
             <div className="hidden text-right xl:block">
               <div className="text-[12px] text-[#64748B]">Dernière actualisation</div>
               <div className="text-[12px] font-medium text-[#1E293B]">{refreshedAt || "—"}</div>
@@ -119,7 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Bell size={19} />
               <span className="absolute right-1 top-1 h-2 w-2 rounded-full border-2 border-white bg-[#F59E0B]" />
             </button>
-            <button className="hidden items-center gap-2 border-l border-[#E2E8F0] pl-5 sm:flex">
+            <button className="hidden items-center gap-2 border-l border-[#E2E8F0] pl-5 lg:flex">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8F7F1] text-[12px] font-semibold text-[#059669]">AD</div>
               <div className="text-left">
                 <div className="text-[13px] font-medium text-[#1E293B]">{gate.name || "Compte"}</div>

@@ -58,14 +58,14 @@ export function CoveragePanel() {
         <Indicator label="Mois déficitaires" value={headline ? String(headline.deficitMonths) : "…"} />
         <Indicator label="Manque à encaisser ce mois" value={headline ? amount(headline.currentShortfallMillimes) : "…"} />
       </div>
-      <div className="h-[280px] px-2 pt-4">
+      <div className="h-[220px] px-1 pt-4 lg:h-[280px] lg:px-2">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 24, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="#E2E8F0" vertical={false} />
             <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#64748B" }} axisLine={false} tickLine={false} />
             <YAxis tick={{ fontSize: 12, fill: "#64748B" }} axisLine={false} tickLine={false} width={36} domain={[0, (max: number) => Math.max(120, Math.ceil(max || 0))]} />
-            <ReferenceLine y={100} stroke="#64748B" strokeDasharray="4 4" label={{ value: "Seuil de couverture", position: "insideTopRight", fill: "#64748B", fontSize: 11 }} />
-            <Tooltip content={<CoverageTooltip />} />
+            <ReferenceLine y={100} stroke="#64748B" strokeDasharray="4 4" />
+            <Tooltip trigger="click" content={<CoverageTooltip />} />
             <Bar dataKey="percent" radius={[6, 6, 0, 0]} maxBarSize={36} onClick={(row) => setSelected(String(row.key))}>
               {rows.map((row) => <Cell key={row.key} fill={row.fill} />)}
               <LabelList dataKey="display" position="top" style={{ fontSize: 10, fill: "#475569" }} />
@@ -79,7 +79,7 @@ export function CoveragePanel() {
           <div className="mt-2 space-y-2">
             {chosen.figures.lines.length === 0 ? <p className="text-[13px] text-[#64748B]">Aucune opération ce mois.</p> : chosen.figures.lines.map((line) => (
               <Link key={line.id} href={line.href} className="flex items-center justify-between gap-3 text-[13px]">
-                <span className="min-w-0 truncate text-[#475569]">{line.label}</span>
+                <span className="min-w-0 break-words text-[#475569]">{line.label}</span>
                 <span className="font-medium tabular-nums text-[#0F172A]">{line.direction === "IN" ? formatDtCompact(line.amountMillimes) : formatSignedDt(-line.amountMillimes)}</span>
               </Link>
             ))}
@@ -89,7 +89,19 @@ export function CoveragePanel() {
       <div className="px-5 py-4">
         <button type="button" onClick={() => setOpen((value) => !value)} className="text-[13px] font-medium text-[#059669]">{open ? "Masquer le détail mensuel" : "Afficher le détail mensuel"}</button>
         {open && headline && (
-          <div className="mt-3 overflow-x-auto">
+          <>
+          <div className="mt-3 space-y-2 lg:hidden">
+            {rows.map((month) => (
+              <article key={month.key} className={`rounded-xl border border-[#E2E8F0] px-3 py-3 text-[13px] ${month.current ? "bg-[#F0FDF4]" : "bg-white"}`}>
+                <div className="font-semibold text-[#0F172A]">{month.title}</div>
+                <p className="mt-1 break-words text-[#475569]">Encaissements {formatDtCompact(month.figures.inflowMillimes)}</p>
+                <p className="break-words text-[#475569]">Décaissements {formatDtCompact(month.figures.outflowMillimes)}</p>
+                <p className="break-words text-[#475569]">Solde {formatSignedDt(month.figures.balanceMillimes)} · Taux {formatCoverageRate(month.figures.rate)}</p>
+                <p className="font-medium text-[#0F172A]">Manque à encaisser {amount(month.figures.shortfallMillimes)}</p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-3 hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead className="text-[12px] text-[#64748B]">
                 <tr><th className="py-2 font-medium">Mois</th><th className="py-2 font-medium">Encaissements</th><th className="py-2 font-medium">Décaissements</th><th className="py-2 font-medium">Solde mensuel</th><th className="py-2 font-medium">Taux</th><th className="py-2 font-medium">Manque à encaisser</th></tr>
@@ -116,6 +128,7 @@ export function CoveragePanel() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </section>
