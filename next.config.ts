@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // unzipper charge @aws-sdk/client-s3 seulement pour S3, qui n'est pas utilisé.
+  serverExternalPackages: ["exceljs", "unzipper"],
   turbopack: {
     rules: {
       "*.css": {

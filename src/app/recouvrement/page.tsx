@@ -4,12 +4,14 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
+import { CoveragePanel } from "@/components/coverage-panel";
 import { PageHeader } from "@/components/page-header";
 import { CardLine, FilterSheet, MobileCardList, MonthPeriodBar, RecordCard, SearchRow, metricGridClass, primaryButtonClass, saveListScroll, useMonthPeriod, useQueryMemory, useRestoreScroll } from "@/components/responsive";
 import { RowMenu } from "@/components/row-menu";
 import { MetricCard, Section, StatusBadge } from "@/components/ui";
+import { canView } from "@/lib/access";
 import { dayStamp, formatDate, formatDt, invoiceLabel, remainingMillimes, statusTone } from "@/lib/finance";
-import { useCan } from "@/lib/use-access";
+import { useAccess, useCan } from "@/lib/use-access";
 
 type Invoice = {
   id: string;
@@ -41,7 +43,9 @@ function RecouvrementContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const filtre = searchParams.get("filtre");
+  const gate = useAccess();
   const canWrite = useCan("collections:write");
+  const showCoverage = gate.ready && canView(gate.access, "dashboard") && canView(gate.access, "treasury") && canView(gate.access, "collections") && canView(gate.access, "expenses");
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [notice, setNotice] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -88,6 +92,7 @@ function RecouvrementContent() {
         <MetricCard href="/recouvrement?filtre=ouvertes" label="Créances ouvertes" value={formatDt(openAmount)} detail="Solde restant" accent="blue" />
         <MetricCard href="/recouvrement?filtre=echues" label="Créances échues" value={formatDt(overdueAmount)} detail="Échéance dépassée" accent="red" />
       </div>
+      {showCoverage ? <div className="mb-4"><CoveragePanel month={month} year={year} /></div> : null}
       {register ? <div className="mb-3 lg:hidden">{register}</div> : null}
       <SearchRow value={query} onChange={setQuery} placeholder="Client ou facture" activeFilters={filtre ? 1 : 0} onFilter={() => setFiltersOpen(true)} />
       <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} onReset={() => { setFiltre(""); setQuery(""); setFiltersOpen(false); }}>

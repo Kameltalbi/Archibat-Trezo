@@ -12,7 +12,7 @@ ssh "${ssh_opts[@]}" "$target" "sudo install -d -m 755 '$destination'"
 # Link-dest is intentionally not used: active application files must never share mutable inodes with a build.
 rsync -az --copy-dest=/var/www/finbat/current --rsync-path='sudo rsync' -e "ssh -i '$key' -o IdentitiesOnly=yes -o BatchMode=yes" \
   --exclude=.git --exclude=node_modules --exclude=.next --exclude='.env*' --exclude='*.log' \
-  --exclude='*.tsbuildinfo' --exclude=.DS_Store --exclude=coverage \
+  --exclude='*.tsbuildinfo' --exclude=.DS_Store --exclude=/coverage \
   ./ "$target:$destination/"
 git diff --binary HEAD > /tmp/finbat-local-changes.patch
 rsync -az --rsync-path='sudo rsync' -e "ssh -i '$key' -o IdentitiesOnly=yes -o BatchMode=yes" /tmp/finbat-local-changes.patch "$target:$destination/local-changes.patch"

@@ -59,8 +59,12 @@ export default function TableauDeBordPage() {
   const firstName = gate.name.trim().split(/\s+/)[0] ?? "";
   const [range, setRange] = useState("6m");
   useEffect(() => {
+    // sessionStorage n'est pas disponible au rendu serveur : la restauration suit l'hydratation.
     const saved = sessionStorage.getItem("finbat-dashboard-range");
-    if (saved && RANGES.some((item) => item.id === saved)) setRange(saved);
+    if (saved && RANGES.some((item) => item.id === saved)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRange(saved);
+    }
   }, []);
   useEffect(() => { sessionStorage.setItem("finbat-dashboard-range", range); }, [range]);
   const today = useMemo(() => new Date(), []);

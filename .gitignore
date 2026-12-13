@@ -23,6 +23,11 @@
 # misc
 .DS_Store
 *.pem
+.node-version
+.dependencies-lock
+.finbat-port
+.build-verified
+local-changes.patch
 
 # debug
 npm-debug.log*

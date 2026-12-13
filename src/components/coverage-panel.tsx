@@ -13,11 +13,12 @@ function amount(value: number | null) {
   return formatDtCompact(value);
 }
 
-export function CoveragePanel() {
+export function CoveragePanel({ month, year }: { month?: number; year?: number }) {
   const [report, setReport] = useState<Report | null>(null);
   const [mode, setMode] = useState<"realized" | "forecast">("realized");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const focusKey = month && year ? `${year}-${String(month).padStart(2, "0")}` : null;
 
   useEffect(() => {
     let cancel = false;
@@ -39,6 +40,9 @@ export function CoveragePanel() {
     return { ...month, figures, percent, display: formatCoverageRate(figures.rate), fill: typeof figures.rate === "number" ? coverageColor(figures.rate) : "#E2E8F0" };
   });
   const chosen = rows.find((month) => month.key === selected) ?? null;
+  const focus = focusKey ? rows.find((month) => month.key === focusKey) ?? null : null;
+  const shownRate = focus ? focus.figures.rate : headline?.currentRate;
+  const shownShortfall = focus ? focus.figures.shortfallMillimes : headline?.currentShortfallMillimes ?? null;
 
   return (
     <section className="rounded-xl border border-[#E2E8F0] bg-white">
@@ -46,6 +50,7 @@ export function CoveragePanel() {
         <div>
           <h2 className="text-[16px] font-semibold text-[#0F172A]">Taux de couverture des dépenses</h2>
           <p className="mt-1 text-[13px] text-[#64748B]">{report?.exerciseLabel ?? "Chargement…"}</p>
+          {focusKey && report ? <p className={`mt-2 text-[14px] font-medium ${focus ? verdictTone(focus.figures.rate) : "text-[#64748B]"}`}>{focus ? monthVerdict(focus.title, focus.figures) : "Ce mois n’est pas dans l’exercice."}</p> : null}
         </div>
         <div className="flex rounded-lg border border-[#E2E8F0] p-0.5 text-[13px]">
           <button type="button" onClick={() => setMode("realized")} className={`h-8 rounded-md px-3 ${mode === "realized" ? "bg-[#059669] text-white" : "text-[#475569]"}`}>Réalisé</button>
@@ -53,10 +58,10 @@ export function CoveragePanel() {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 px-5 pt-4 lg:grid-cols-4">
-        <Indicator label="Mois en cours" value={headline ? formatCoverageRate(headline.currentRate) : "…"} />
+        <Indicator label={focus?.title ?? "Mois en cours"} value={headline ? formatCoverageRate(shownRate ?? "empty") : "…"} />
         <Indicator label="Cumulé" value={headline ? formatCoverageRate(headline.cumulativeRate) : "…"} />
         <Indicator label="Mois déficitaires" value={headline ? String(headline.deficitMonths) : "…"} />
-        <Indicator label="Manque à encaisser ce mois" value={headline ? amount(headline.currentShortfallMillimes) : "…"} />
+        <Indicator label={focus ? "Manque à encaisser" : "Manque à encaisser ce mois"} value={headline ? amount(shownShortfall) : "…"} />
       </div>
       <div className="h-[220px] px-1 pt-4 lg:h-[280px] lg:px-2">
         <ResponsiveContainer width="100%" height="100%">
@@ -67,7 +72,7 @@ export function CoveragePanel() {
             <ReferenceLine y={100} stroke="#64748B" strokeDasharray="4 4" />
             <Tooltip trigger="click" content={<CoverageTooltip />} />
             <Bar dataKey="percent" radius={[6, 6, 0, 0]} maxBarSize={36} onClick={(row) => setSelected(String(row.key))}>
-              {rows.map((row) => <Cell key={row.key} fill={row.fill} />)}
+              {rows.map((row) => <Cell key={row.key} fill={row.fill} stroke={row.key === focusKey ? "#0F172A" : "none"} strokeWidth={row.key === focusKey ? 2 : 0} />)}
               <LabelList dataKey="display" position="top" style={{ fontSize: 10, fill: "#475569" }} />
             </Bar>
           </BarChart>
@@ -92,7 +97,7 @@ export function CoveragePanel() {
           <>
           <div className="mt-3 space-y-2 lg:hidden">
             {rows.map((month) => (
-              <article key={month.key} className={`rounded-xl border border-[#E2E8F0] px-3 py-3 text-[13px] ${month.current ? "bg-[#F0FDF4]" : "bg-white"}`}>
+              <article key={month.key} className={`rounded-xl border border-[#E2E8F0] px-3 py-3 text-[13px] ${(focusKey ? month.key === focusKey : month.current) ? "bg-[#F0FDF4]" : "bg-white"}`}>
                 <div className="font-semibold text-[#0F172A]">{month.title}</div>
                 <p className="mt-1 break-words text-[#475569]">Encaissements {formatDtCompact(month.figures.inflowMillimes)}</p>
                 <p className="break-words text-[#475569]">Décaissements {formatDtCompact(month.figures.outflowMillimes)}</p>
@@ -108,7 +113,7 @@ export function CoveragePanel() {
               </thead>
               <tbody>
                 {rows.map((month) => (
-                  <tr key={month.key} className={month.current ? "bg-[#F0FDF4]" : undefined}>
+                  <tr key={month.key} className={(focusKey ? month.key === focusKey : month.current) ? "bg-[#F0FDF4]" : undefined}>
                     <td className="py-2">{month.title}</td>
                     <td className="py-2 tabular-nums">{formatDtCompact(month.figures.inflowMillimes)}</td>
                     <td className="py-2 tabular-nums">{formatDtCompact(month.figures.outflowMillimes)}</td>
@@ -133,6 +138,23 @@ export function CoveragePanel() {
       </div>
     </section>
   );
+}
+
+function covered(rate: CoverageRate) {
+  return rate === "na" || (typeof rate === "number" && rate >= 100);
+}
+
+function verdictTone(rate: CoverageRate) {
+  if (rate === "empty") return "text-[#64748B]";
+  return covered(rate) ? "text-[#047857]" : "text-[#DC2626]";
+}
+
+function monthVerdict(title: string, figures: CoverageMonthFigures) {
+  const rate = figures.rate;
+  if (rate === "empty") return `Aucun encaissement ni dépense en ${title}.`;
+  if (rate === "na") return `Pas de dépense en ${title}. Les encaissements n’ont rien à couvrir.`;
+  if (rate >= 100) return `Les encaissements de ${title} couvrent les dépenses (${formatCoverageRate(rate)}).`;
+  return `Les encaissements de ${title} ne couvrent pas les dépenses (${formatCoverageRate(rate)}). Manque ${amount(figures.shortfallMillimes)}.`;
 }
 
 function Indicator({ label, value }: { label: string; value: string }) {

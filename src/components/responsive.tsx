@@ -15,6 +15,8 @@ export function useMonthPeriod() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    // sessionStorage n'est pas disponible au rendu serveur : la restauration suit l'hydratation.
+    /* eslint-disable react-hooks/set-state-in-effect */
     try {
       const raw = sessionStorage.getItem(PERIOD_KEY);
       if (raw) {
@@ -26,6 +28,7 @@ export function useMonthPeriod() {
       /* période locale ignorée */
     }
     setReady(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   useEffect(() => {
@@ -46,9 +49,12 @@ export function useSessionValue(key: string, initial = "") {
   const [value, setValue] = useState(initial);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    // sessionStorage n'est pas disponible au rendu serveur : la restauration suit l'hydratation.
+    /* eslint-disable react-hooks/set-state-in-effect */
     const saved = sessionStorage.getItem(key);
     if (saved !== null) setValue(saved);
     setReady(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]);
   useEffect(() => {
     if (ready) sessionStorage.setItem(key, value);
