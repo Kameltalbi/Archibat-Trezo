@@ -60,7 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className={`${menuOpen ? "translate-x-0" : "-translate-x-full"} ${desktopSidebarOpen ? "lg:translate-x-0" : "lg:-translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-[232px] flex-col bg-[#142C3E] text-white transition-transform duration-200`}>
         <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-5">
         <Link href={home} onClick={() => setMenuOpen(false)} className="flex min-w-0 items-center">
-          <img src="/brand/finbat.png" alt="FinBât" className="h-8 w-auto max-w-[148px] rounded-sm bg-white px-1.5 py-0.5" />
+          <img src="/brand/finbat.png" alt="FinBât" className="h-8 w-auto max-w-[168px] rounded-sm bg-white px-1.5 py-0.5" />
         </Link>
         <button onClick={() => { setMenuOpen(false); setDesktopSidebarOpen(false); }} className="flex h-9 w-9 items-center justify-center rounded-md text-slate-300 hover:bg-white/10" aria-label="Fermer le menu"><X size={20} /></button>
         </div>

@@ -1,4 +1,4 @@
-const CACHE_NAME = "finbat-static-v3";
+const CACHE_NAME = "finbat-static-v5";
 const PUBLIC_ASSETS = [
   "/offline.html",
   "/manifest.webmanifest",
