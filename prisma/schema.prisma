@@ -99,6 +99,7 @@ model Organization {
   paymentMethods     PaymentMethod[]
   revenueCategories  RevenueCategory[]
   recurringExpenses  RecurringExpense[]
+  expectedReceipts   ExpectedReceipt[]
 }
 
 model OrganizationProfile {
@@ -249,6 +250,7 @@ model Client {
   updatedAt DateTime @updatedAt
   sales     Sale[]
   invoices  Invoice[]
+  expectedReceipts ExpectedReceipt[]
 
   @@unique([organizationId, name])
 }
@@ -271,6 +273,7 @@ model Project {
   sales           Sale[]
   expenses        Expense[]
   budgets         BudgetRevision[]
+  expectedReceipts ExpectedReceipt[]
 }
 
 model BudgetRevision {
@@ -480,8 +483,35 @@ model FinancialMovement {
   updatedAt   DateTime            @updatedAt
   payment     Payment?
   settlement  ExpenseSettlement?
+  expectedReceipt ExpectedReceipt?
 
   @@index([transferGroupId])
+}
+
+enum ExpectedReceiptStatus {
+  PLANNED
+  COLLECTED
+}
+
+model ExpectedReceipt {
+  id               String                @id @default(cuid())
+  organizationId   String
+  organization     Organization          @relation(fields: [organizationId], references: [id])
+  projectId        String?
+  project          Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  clientId         String?
+  client           Client?               @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  label            String
+  amountMillimes   Int
+  plannedDate      DateTime
+  status           ExpectedReceiptStatus @default(PLANNED)
+  collectedAt      DateTime?
+  movementId       String?               @unique
+  movement         FinancialMovement?    @relation(fields: [movementId], references: [id], onDelete: SetNull)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([organizationId, plannedDate])
 }
 
 model AuditLog {

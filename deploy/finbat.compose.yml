@@ -21,7 +21,7 @@ services:
       context: ..
       dockerfile: Dockerfile
     image: finbat:latest
-    command: ["sh", "-c", "npx prisma db execute --schema prisma/schema.prisma --file prisma/sql/20261213_users_permissions.sql && npm run start"]
+    command: ["sh", "-c", "npx prisma db execute --schema prisma/schema.prisma --file prisma/sql/20261213_users_permissions.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/sql/20261213_expected_receipts.sql && npm run start"]
     restart: unless-stopped
     env_file:
       - .env

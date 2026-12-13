@@ -26,7 +26,7 @@ function pageTitle(pathname: string) {
   if (pathname.startsWith("/ventes/nouvelle")) return "Nouvelle vente";
   if (pathname.includes("/ventes/") && pathname.endsWith("/modifier")) return "Modifier la vente";
   if (pathname.startsWith("/ventes/")) return "Vente";
-  if (pathname.startsWith("/ventes")) return "Ventes";
+  if (pathname.startsWith("/ventes")) return "Ventes & Encaissements";
   if (pathname.startsWith("/recouvrement/nouveau")) return "Nouveau règlement";
   if (pathname.includes("/recouvrement/") && pathname.endsWith("/modifier")) return "Modifier la facture";
   if (pathname.startsWith("/recouvrement/")) return "Créance";

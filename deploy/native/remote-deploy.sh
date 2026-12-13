@@ -33,9 +33,12 @@ docker exec deploy-db-1 createdb -U archibat "$check"
 docker exec -i deploy-db-1 pg_restore -U archibat -d "$check" --exit-on-error < "$backup"
 # Only the additive SQL reviewed for this migration is automatically permitted.
 expected=764b972a7212f0820038fcd353cf1389cdb6075d299b57cca0a5910c66d10095
+expected_receipts=b10fdbe1f7989fc767335b74cbf12d50c7675576088b013689927354739a3f2f
 [[ $(sha256sum "$release/prisma/sql/20261213_users_permissions.sql" | cut -d' ' -f1) == "$expected" ]] || { echo 'Unreviewed SQL: deployment stopped'; exit 1; }
-[[ $(find "$release/prisma/sql" -type f | wc -l) -eq 1 && ! -d $release/prisma/migrations ]] || { echo 'New migrations require compatibility review'; exit 1; }
+[[ $(sha256sum "$release/prisma/sql/20261213_expected_receipts.sql" | cut -d' ' -f1) == "$expected_receipts" ]] || { echo 'Unreviewed SQL: deployment stopped'; exit 1; }
+[[ $(find "$release/prisma/sql" -type f | wc -l) -eq 2 && ! -d $release/prisma/migrations ]] || { echo 'New migrations require compatibility review'; exit 1; }
 docker exec -i deploy-db-1 psql -X -v ON_ERROR_STOP=1 -U archibat -d "$check" -1 < "$release/prisma/sql/20261213_users_permissions.sql"
+docker exec -i deploy-db-1 psql -X -v ON_ERROR_STOP=1 -U archibat -d "$check" -1 < "$release/prisma/sql/20261213_expected_receipts.sql"
 python3 /usr/local/lib/finbat/database.py test-env "$check" "$release/.test.env"
 previous=$(readlink -f /var/www/finbat/current || true)
 chown -R finbatbuild:finbatbuild "$release"
@@ -67,6 +70,7 @@ systemd-run --wait --pipe --collect --unit="finbat-build-$id" \
 # Schema drift must be empty on the restored/migrated database before touching production.
 runuser -u finbatbuild -- bash -c 'cd "$1"; exec node --env-file=.test.env node_modules/prisma/build/index.js migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code' _ "$release"
 docker exec -i deploy-db-1 psql -X -v ON_ERROR_STOP=1 -U archibat -d "$database" -1 -c "SET lock_timeout='5s';" -f - < "$release/prisma/sql/20261213_users_permissions.sql"
+docker exec -i deploy-db-1 psql -X -v ON_ERROR_STOP=1 -U archibat -d "$database" -1 -c "SET lock_timeout='5s';" -f - < "$release/prisma/sql/20261213_expected_receipts.sql"
 python3 /usr/local/lib/finbat/database.py grants
 rm -f "$release/.test.env"
 unlink "$release/.next/cache"

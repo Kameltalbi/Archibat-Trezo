@@ -1,197 +1,222 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CalendarDays, CircleAlert, TrendingUp, Users, Wallet } from "lucide-react";
-import { CoveragePanel } from "@/components/coverage-panel";
-import { canView } from "@/lib/access";
-import { formatDtCompact, remainingMillimes } from "@/lib/finance";
-import { useAccess } from "@/lib/use-access";
+import { useEffect, useState } from "react";
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { parseDtToMillimes, splitBalanceLine } from "@/lib/cash-forecast";
+import { formatDtCompact } from "@/lib/finance";
 
-type Summary = {
-  salesHtMillimes: number;
-  openReceivablesMillimes: number;
-  overdueMillimes: number;
-  unreconciledMillimes: number;
-  treasuryMillimes: number | null;
-  accountsConfigured: boolean;
+type Month = {
+  key: string;
+  label: string;
+  name: string;
+  title: string;
+  openingMillimes: number;
+  salesMillimes: number;
+  chargesMillimes: number;
+  closingMillimes: number;
 };
 
-type Sale = { saleDate: string; htMillimes: number };
-type Movement = { date: string; amountMillimes: number; direction: string; status: string; transferGroupId?: string | null };
-type Invoice = { id: string; number: string; dueDate: string; ttcMillimes: number; receivedMillimes: number; withholdingMillimes: number; status: string; client?: { name: string } | null };
-type Expense = { id: string; designation: string; beneficiary?: string | null; toPayMillimes: number; paidMillimes: number; commitmentDate: string; contractDueDate?: string | null; predictedPaymentDate?: string | null; status: string };
+type Forecast = {
+  bankMillimes: number | null;
+  canRecalibrate: boolean;
+  horizon: 6 | 12;
+  healthy: boolean;
+  deficitName: string | null;
+  months: Month[];
+};
 
-const RANGES = [
-  { id: "month", label: "Ce mois", phrase: "ce mois", months: 1 },
-  { id: "3m", label: "3 derniers mois", phrase: "les 3 derniers mois", months: 3 },
-  { id: "6m", label: "6 derniers mois", phrase: "les 6 derniers mois", months: 6 },
-  { id: "12m", label: "12 derniers mois", phrase: "les 12 derniers mois", months: 12 },
-];
-const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+type ChartRow = {
+  name: string;
+  title: string;
+  ventes: number;
+  charges: number;
+  soldePos: number | null;
+  soldeNeg: number | null;
+  salesMillimes: number;
+  chargesMillimes: number;
+  closingMillimes: number;
+};
 
-function monthStart(today: Date, offset: number) {
-  return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1));
+function axisTick(value: number) {
+  const amount = Math.round(Number(value));
+  const absolute = Math.abs(amount);
+  if (absolute >= 1000) return `${amount < 0 ? "−" : ""}${Math.round(absolute / 1000)}k`;
+  return String(amount);
 }
 
-function inMonth(value: string, month: Date) {
-  const date = new Date(value);
-  return date.getUTCFullYear() === month.getUTCFullYear() && date.getUTCMonth() === month.getUTCMonth();
+function dtField(millimes: number) {
+  const negative = millimes < 0;
+  const absolute = Math.abs(millimes);
+  return `${negative ? "-" : ""}${Math.trunc(absolute / 1000)},${String(absolute % 1000).padStart(3, "0")}`;
 }
 
-function dayLabel(value: string) {
-  const date = new Date(value);
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
-}
-
-export default function TableauDeBordPage() {
-  const gate = useAccess();
-  const showTreasury = gate.ready && canView(gate.access, "treasury");
-  const showSales = gate.ready && canView(gate.access, "sales");
-  const showCollections = gate.ready && canView(gate.access, "collections");
-  const showExpenses = gate.ready && canView(gate.access, "expenses");
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [movements, setMovements] = useState<Movement[]>([]);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const firstName = gate.name.trim().split(/\s+/)[0] ?? "";
-  const [range, setRange] = useState("6m");
-  useEffect(() => {
-    // sessionStorage n'est pas disponible au rendu serveur : la restauration suit l'hydratation.
-    const saved = sessionStorage.getItem("finbat-dashboard-range");
-    if (saved && RANGES.some((item) => item.id === saved)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRange(saved);
-    }
-  }, []);
-  useEffect(() => { sessionStorage.setItem("finbat-dashboard-range", range); }, [range]);
-  const today = useMemo(() => new Date(), []);
-  const months = RANGES.find((item) => item.id === range)?.months ?? 6;
-  const window = useMemo(() => Array.from({ length: months }, (_, index) => monthStart(today, index - months + 1)), [months, today]);
-
-  useEffect(() => {
-    if (!gate.ready) return;
-    let cancel = false;
-    const take = <T,>(url: string, apply: (data: T) => void) => {
-      void fetch(url).then((response) => (response.ok ? response.json() : null)).then((data) => {
-        if (!cancel && data) apply(data);
-      });
-    };
-    if (canView(gate.access, "dashboard")) take("/api/v1/summary", setSummary);
-    if (canView(gate.access, "sales")) take("/api/v1/sales?vue=liste", setSales);
-    if (canView(gate.access, "treasury")) take("/api/v1/movements?vue=liste", setMovements);
-    if (canView(gate.access, "collections")) take("/api/v1/invoices?vue=liste", setInvoices);
-    if (canView(gate.access, "expenses")) take("/api/v1/expenses?vue=liste", setExpenses);
-    return () => { cancel = true; };
-  }, [gate.ready, gate.access, gate.name]);
-
-  const salesHt = sales.filter((sale) => window.some((month) => inMonth(sale.saleDate, month))).reduce((sum, sale) => sum + sale.htMillimes, 0);
-  const chart = window.map((month) => {
-    const rows = movements.filter((movement) => movement.status === "VALIDATED" && movement.direction !== "INTERNAL" && !movement.transferGroupId && inMonth(movement.date, month));
-    return {
-      name: `${MONTHS[month.getUTCMonth()].slice(0, 1).toUpperCase()}${MONTHS[month.getUTCMonth()].slice(1)}`,
-      encaissements: rows.filter((movement) => movement.direction === "IN").reduce((sum, movement) => sum + movement.amountMillimes, 0) / 1000,
-      decaissements: rows.filter((movement) => movement.direction === "OUT").reduce((sum, movement) => sum + movement.amountMillimes, 0) / 1000,
-    };
-  });
-  const todayStamp = Date.parse(`${today.toISOString().slice(0, 10)}T00:00:00.000Z`);
-  const upcoming = [
-    ...invoices.flatMap((invoice) => {
-      const remaining = remainingMillimes(invoice.ttcMillimes, invoice.receivedMillimes, invoice.withholdingMillimes);
-      const date = Date.parse(invoice.dueDate);
-      if (remaining <= 0 || invoice.status === "PAID" || date < todayStamp) return [];
-      return [{ id: invoice.id, href: `/recouvrement/${invoice.id}`, date: invoice.dueDate, label: invoice.client?.name || invoice.number, amount: remaining }];
-    }),
-    ...expenses.flatMap((expense) => {
-      const remaining = expense.toPayMillimes - expense.paidMillimes;
-      const raw = expense.predictedPaymentDate || expense.contractDueDate || expense.commitmentDate;
-      const date = Date.parse(raw);
-      if (remaining <= 0 || expense.status === "CANCELLED" || expense.status === "PAID" || date < todayStamp) return [];
-      return [{ id: expense.id, href: `/depenses/${expense.id}`, date: raw, label: expense.beneficiary || expense.designation, amount: remaining }];
-    }),
-  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
-
-  const treasury = summary?.accountsConfigured ? summary.treasuryMillimes ?? 0 : null;
-
+function ForecastTooltip({ active, payload }: { active?: boolean; payload?: { payload: ChartRow }[] }) {
+  const row = payload?.[0]?.payload;
+  if (!active || !row) return null;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-[22px] font-semibold tracking-tight text-[#0F172A] lg:text-[28px]">Bonjour{firstName ? ` ${firstName}` : ""}</h1>
-          <p className="text-[14px] text-[#64748B]">Votre activité financière en un coup d’œil</p>
-        </div>
-        <select value={range} onChange={(event) => setRange(event.target.value)} aria-label="Période" className="h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-[13px] text-[#1E293B]">
-          {RANGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-      </div>
-
-      <div className={([showTreasury, showCollections, showSales].filter(Boolean).length > 1 ? "grid grid-cols-2 gap-2.5 max-[340px]:grid-cols-1 lg:gap-4" : "grid grid-cols-1 gap-4") + ([showTreasury, showCollections, showSales].filter(Boolean).length > 2 ? " xl:grid-cols-3" : "")}>
-        {showTreasury && <Kpi href="/tresorerie" icon={Wallet} label="Trésorerie disponible" value={summary === null ? "…" : treasury === null ? "Aucun compte" : formatDtCompact(treasury)} negative={treasury !== null && treasury < 0} />}
-        {showCollections && <Kpi href="/recouvrement" icon={Users} label="Créances clients" value={summary === null ? "…" : formatDtCompact(summary.openReceivablesMillimes)} />}
-        {showSales && <Kpi href="/ventes" icon={TrendingUp} label="Chiffre d’affaires HT" value={formatDtCompact(salesHt)} />}
-      </div>
-
-      {showTreasury && <section className="rounded-xl border border-[#E2E8F0] bg-white">
-        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-          <div>
-            <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><TrendingUp size={16} className="text-[#059669]" /> Flux de trésorerie</h2>
-            <p className="mt-1 text-[13px] text-[#64748B]">Évolution des encaissements et décaissements sur {RANGES.find((item) => item.id === range)?.phrase}</p>
-          </div>
-          <div className="flex gap-4 text-[12px] text-[#64748B]">
-            <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#10B981]" /> Encaissements</span>
-            <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#F97316]" /> Décaissements</span>
-          </div>
-        </div>
-        <div className="h-[220px] px-1 pb-3 pt-2 lg:h-[280px] lg:px-2 lg:pb-4">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#E2E8F0" vertical={false} />
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-              <YAxis tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} width={36} />
-              <Tooltip trigger="click" formatter={(value, name) => [formatDtCompact(Math.round(Number(value) * 1000)), name === "encaissements" ? "Encaissements" : "Décaissements"]} />
-              <Area type="monotone" dataKey="encaissements" stroke="#10B981" fill="#10B981" fillOpacity={0.15} strokeWidth={2} />
-              <Area type="monotone" dataKey="decaissements" stroke="#F97316" fill="#F97316" fillOpacity={0.12} strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </section>}
-
-      {showTreasury && showCollections && showExpenses && <CoveragePanel />}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {(showCollections || showTreasury) && <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><CircleAlert size={16} className="text-[#059669]" /> À surveiller</h2>
-          <div className="mt-4 space-y-2.5 text-[14px]">
-            {showCollections && <Link href="/recouvrement" className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] px-3 py-3 lg:rounded-none lg:border-0 lg:px-0 lg:py-0"><span className="text-[#475569]">Créances échues</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.overdueMillimes)}</span></Link>}
-            {showTreasury && <Link href="/tresorerie?onglet=rapprochement" className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] px-3 py-3 lg:rounded-none lg:border-0 lg:px-0 lg:py-0"><span className="text-[#475569]">Règlements à rapprocher</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.unreconciledMillimes)}</span></Link>}
-          </div>
-        </section>}
-        {(showCollections || showExpenses) && <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><CalendarDays size={16} className="text-[#059669]" /> Prochaines échéances</h2>
-          {upcoming.length === 0 ? <p className="mt-4 text-[13px] text-[#64748B]">Aucune échéance à venir.</p> : (
-            <div className="mt-4 space-y-3">
-              {upcoming.map((item) => (
-                <Link key={`${item.href}-${item.id}`} href={item.href} className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] px-3 py-3 text-[14px] lg:rounded-none lg:border-0 lg:px-0 lg:py-0">
-                  <span className="shrink-0 text-[#64748B]">{dayLabel(item.date)}</span>
-                  <span className="min-w-0 flex-1 break-words font-medium text-[#0F172A]">{item.label}</span>
-                  <span className="shrink-0 font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(item.amount)}</span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>}
-      </div>
+    <div className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] shadow-sm">
+      <p className="font-medium text-[#0F172A]">{row.title}</p>
+      <p className="mt-1 text-[#016AEB]">Ventes à encaisser {formatDtCompact(row.salesMillimes)}</p>
+      <p className="text-[#64748B]">Charges totales {formatDtCompact(row.chargesMillimes)}</p>
+      <p className={row.closingMillimes < 0 ? "text-[#DC2626]" : "text-[#16A34A]"}>Solde fin de mois {formatDtCompact(row.closingMillimes)}</p>
     </div>
   );
 }
 
-function Kpi({ href, icon: Icon, label, value, negative = false }: { href: string; icon: typeof Wallet; label: string; value: string; negative?: boolean }) {
+export default function TableauDeBordPage() {
+  const [horizon, setHorizon] = useState<6 | 12>(6);
+  const [forecast, setForecast] = useState<Forecast | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem("finbat-dashboard-horizon");
+    if (saved === "12") {
+      // sessionStorage n'est pas disponible au rendu serveur : la restauration suit l'hydratation.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setHorizon(12);
+    }
+  }, []);
+
+  useEffect(() => {
+    sessionStorage.setItem("finbat-dashboard-horizon", String(horizon));
+    let cancel = false;
+    void fetch(`/api/v1/forecast?mois=${horizon}`).then(async (response) => {
+      if (cancel) return;
+      if (!response.ok) {
+        setError("Le tableau de bord n’a pas pu être chargé.");
+        setForecast(null);
+      } else {
+        setError("");
+        setForecast(await response.json());
+      }
+      setLoaded(true);
+    });
+    return () => { cancel = true; };
+  }, [horizon]);
+
+  async function recalibrate() {
+    if (!forecast) return;
+    const bankMillimes = parseDtToMillimes(draft);
+    if (bankMillimes === null) {
+      setError("Indiquez le solde réel de la banque, par exemple 1 250,500.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    const response = await fetch("/api/v1/forecast", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bankMillimes, horizon: String(horizon) }),
+    });
+    setSaving(false);
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      setError(body?.error ?? "Le solde n’a pas pu être enregistré.");
+      return;
+    }
+    setForecast(await response.json());
+    setEditing(false);
+  }
+
+  const chart: ChartRow[] = forecast ? forecast.months.map((month, index) => {
+    const line = splitBalanceLine(forecast.months.map((item) => item.closingMillimes / 1000))[index];
+    return {
+      name: `${month.label.slice(0, 1).toUpperCase()}${month.label.slice(1)}`,
+      title: month.title,
+      ventes: month.salesMillimes / 1000,
+      charges: month.chargesMillimes / 1000,
+      soldePos: line.positive,
+      soldeNeg: line.negative,
+      salesMillimes: month.salesMillimes,
+      chargesMillimes: month.chargesMillimes,
+      closingMillimes: month.closingMillimes,
+    };
+  }) : [];
+
   return (
-    <Link href={href} className="min-w-0 rounded-xl border border-[#E2E8F0] bg-white p-3 lg:p-5">
-      <div className="flex items-start gap-2 text-[12px] leading-snug text-[#64748B] lg:text-[13px]"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]"><Icon size={16} /></span><span className="min-w-0 break-words">{label}</span></div>
-      <div className={`mt-3 text-[clamp(16px,4.8vw,28px)] font-semibold leading-tight break-words tabular-nums ${negative ? "text-[#DC2626]" : "text-[#0F172A]"}`}>{value}</div>
-    </Link>
+    <div className="space-y-4">
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 lg:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[13px] text-[#64748B]">Solde banque actuel</p>
+            {editing && forecast?.bankMillimes !== null ? (
+              <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void recalibrate(); }}>
+                <input value={draft} onChange={(event) => setDraft(event.target.value)} inputMode="decimal" aria-label="Solde réel de la banque" autoFocus className="h-10 w-40 rounded-lg border border-[#E2E8F0] px-3 text-[18px] font-semibold tabular-nums" />
+                <button type="submit" disabled={saving} className="h-10 rounded-lg bg-[#0F172A] px-3 text-[13px] font-medium text-white">{saving ? "Enregistrement…" : "Enregistrer"}</button>
+                <button type="button" onClick={() => { setEditing(false); setError(""); }} className="h-10 rounded-lg px-3 text-[13px] text-[#64748B]">Annuler</button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                disabled={!forecast?.canRecalibrate}
+                onClick={() => { if (forecast?.bankMillimes === null || forecast?.bankMillimes === undefined) return; setDraft(dtField(forecast.bankMillimes)); setEditing(true); }}
+                className="mt-1 block text-left text-[clamp(28px,6vw,36px)] font-semibold leading-tight tabular-nums text-[#0F172A] disabled:cursor-default"
+              >
+                {forecast?.bankMillimes === null || forecast?.bankMillimes === undefined ? (loaded ? "Aucun compte" : "…") : formatDtCompact(forecast.bankMillimes)}
+              </button>
+            )}
+            {forecast?.canRecalibrate && !editing && <p className="mt-1 text-[12px] text-[#64748B]">Cliquez sur le solde pour le recalibrer avec la banque.</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex rounded-lg border border-[#E2E8F0] p-0.5" role="radiogroup" aria-label="Horizon">
+              {[6, 12].map((value) => (
+                <button key={value} type="button" role="radio" aria-checked={horizon === value} onClick={() => setHorizon(value as 6 | 12)} className={`h-9 rounded-md px-3 text-[13px] ${horizon === value ? "bg-[#0F172A] font-medium text-white" : "text-[#64748B]"}`}>{value} mois</button>
+              ))}
+            </div>
+            {forecast && forecast.bankMillimes !== null && (
+              <p className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${forecast.healthy ? "bg-[#F0FDF4] text-[#16A34A]" : "bg-[#FEF2F2] text-[#DC2626]"}`}>
+                {forecast.healthy ? "Trésorerie saine" : `Déficit prévu en ${forecast.deficitName}`}
+              </p>
+            )}
+          </div>
+        </div>
+        {error && <p className="mt-3 text-[13px] text-[#DC2626]">{error}</p>}
+      </section>
+
+      <section className="rounded-xl border border-[#E2E8F0] bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+          <h2 className="text-[16px] font-semibold text-[#0F172A]">Ventes et charges</h2>
+          <div className="flex flex-wrap gap-4 text-[12px] text-[#64748B]">
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#016AEB]" /> Ventes à encaisser</span>
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#94A3B8]" /> Charges totales</span>
+            <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#16A34A]" /> Solde fin de mois</span>
+          </div>
+        </div>
+        <div className="h-[240px] px-1 pb-3 pt-2 lg:h-[300px]">
+          {chart.length > 0 && (
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#E2E8F0" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} width={48} tickFormatter={axisTick} />
+                <Tooltip content={(props) => <ForecastTooltip active={props.active} payload={props.payload as unknown as { payload: ChartRow }[] | undefined} />} />
+                <Bar dataKey="ventes" fill="#016AEB" radius={[3, 3, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="charges" fill="#94A3B8" radius={[3, 3, 0, 0]} maxBarSize={28} />
+                <Line dataKey="soldePos" stroke="#16A34A" strokeWidth={2.5} dot={false} connectNulls={false} />
+                <Line dataKey="soldeNeg" stroke="#DC2626" strokeWidth={2.5} dot={false} connectNulls={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </section>
+
+      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 snap-x lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0 xl:grid-cols-4">
+        {forecast?.months.map((month) => (
+          <article key={month.key} className={`min-w-[240px] shrink-0 snap-start rounded-xl border bg-white p-4 lg:min-w-0 ${month.closingMillimes < 0 ? "border-[#FECACA]" : "border-[#E2E8F0]"}`}>
+            <h3 className="text-[14px] font-semibold text-[#0F172A]">{month.title}</h3>
+            <dl className="mt-3 space-y-2 text-[13px]">
+              <div className="flex items-baseline justify-between gap-3"><dt className="text-[#64748B]">Solde début de mois</dt><dd className="whitespace-nowrap font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(month.openingMillimes)}</dd></div>
+              <div className="flex items-baseline justify-between gap-3"><dt className="text-[#016AEB]">+ Ventes prévues</dt><dd className="whitespace-nowrap font-semibold tabular-nums text-[#016AEB]">{formatDtCompact(month.salesMillimes)}</dd></div>
+              <div className="flex items-baseline justify-between gap-3"><dt className="text-[#64748B]">− Charges <span className="text-[11px]">(Fixes + Chantiers)</span></dt><dd className="whitespace-nowrap font-semibold tabular-nums text-[#475569]">{formatDtCompact(month.chargesMillimes)}</dd></div>
+              <div className="flex items-baseline justify-between gap-3 border-t border-[#E2E8F0] pt-2"><dt className="font-medium text-[#0F172A]">= Solde fin de mois</dt><dd className={`whitespace-nowrap font-semibold tabular-nums ${month.closingMillimes < 0 ? "text-[#DC2626]" : "text-[#16A34A]"}`}>{formatDtCompact(month.closingMillimes)}</dd></div>
+            </dl>
+          </article>
+        ))}
+      </div>
+    </div>
   );
 }

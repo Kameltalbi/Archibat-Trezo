@@ -1,4 +1,4 @@
-const CACHE_NAME = "finbat-static-v5";
+const CACHE_NAME = "finbat-static-v6";
 const PUBLIC_ASSETS = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -42,12 +42,22 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.includes("/auth")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(async () => {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok && !response.headers.has("set-cookie") && !url.pathname.startsWith("/connexion") && !url.pathname.startsWith("/inscription")) {
+          const copy = response.clone();
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request, copy);
+        }
+        return response;
+      } catch {
+        const cached = await caches.match(request);
+        if (cached) return cached;
         const offline = await caches.match("/offline.html");
         return offline || new Response("Hors connexion", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-      })
-    );
+      }
+    })());
     return;
   }
 
