@@ -40,7 +40,7 @@ export default function RecouvrementDetailPage() {
   const [invoice, setInvoice] = useState<Invoice | null | undefined>(undefined);
   const [denied, setDenied] = useState(false);
   const load = useCallback(() => {
-    void fetch("/api/v1/invoices").then(async (response) => {
+    void fetch(`/api/v1/invoices?id=${params.id}`).then(async (response) => {
       setDenied(response.status === 401);
       const data: Invoice[] = response.ok ? await response.json() : [];
       setInvoice(response.ok ? data.find((item) => item.id === params.id) ?? null : null);

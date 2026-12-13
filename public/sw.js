@@ -1,4 +1,4 @@
-const CACHE_NAME = "archibat-treso-static-v1";
+const CACHE_NAME = "finbat-static-v3";
 const PUBLIC_ASSETS = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -8,6 +8,15 @@ const PUBLIC_ASSETS = [
   "/icons/icon-maskable-512.png",
   "/apple-touch-icon.png",
 ];
+
+function isStaticAsset(pathname) {
+  return pathname.startsWith("/_next/static/")
+    || pathname.startsWith("/icons/")
+    || pathname.startsWith("/brand/")
+    || pathname === "/apple-touch-icon.png"
+    || pathname === "/manifest.webmanifest"
+    || pathname === "/offline.html";
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -20,17 +29,17 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("archibat-treso-static-") && key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
+  if (request.method !== "GET") return;
   const url = new URL(request.url);
-
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/api/auth/")) return;
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.includes("/auth")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
@@ -42,15 +51,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/icons/") || url.pathname === "/apple-touch-icon.png" || url.pathname === "/manifest.webmanifest") {
-    event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      }))
-    );
-  }
+  if (!isStaticAsset(url.pathname)) return;
+
+  event.respondWith(
+    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
+      const type = response.headers.get("content-type") || "";
+      if (response.ok && response.type === "basic" && !response.headers.has("set-cookie") && !type.includes("json")) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+      }
+      return response;
+    }))
+  );
 });

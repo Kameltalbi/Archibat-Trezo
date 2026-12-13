@@ -199,19 +199,21 @@ export default function TresoreriePage() {
 
   useEffect(() => {
     let ignore = false;
-    void Promise.all([
-      fetch("/api/v1/accounts").then((response) => response.ok ? response.json() : []),
-      fetch("/api/v1/movements").then((response) => response.ok ? response.json() : []),
-      fetch("/api/v1/payments").then((response) => response.ok ? response.json() : []),
-      fetch("/api/v1/expenses").then((response) => response.ok ? response.json() : []),
-      fetch("/api/v1/invoices").then((response) => response.ok ? response.json() : []),
-      fetch("/api/v1/settings").then((response) => response.ok ? response.json() : null),
-    ]).then(([nextAccounts, nextMovements, payments, nextExpenses, nextInvoices, settings]) => {
+    const read = (url: string) => fetch(url).then((response) => response.ok ? response.json() : []);
+    void Promise.all([read("/api/v1/accounts"), read("/api/v1/movements")]).then(([nextAccounts, nextMovements]) => {
       if (ignore) return;
       setAccounts(nextAccounts);
       setMovements(nextMovements);
+      setLoaded(true);
+    });
+    void read("/api/v1/invoices?vue=liste").then((nextInvoices) => { if (!ignore) setInvoices(nextInvoices); });
+    void Promise.all([
+      read("/api/v1/payments"),
+      read("/api/v1/expenses"),
+      fetch("/api/v1/settings").then((response) => response.ok ? response.json() : null),
+    ]).then(([payments, nextExpenses, settings]) => {
+      if (ignore) return;
       setExpenses(nextExpenses);
-      setInvoices(nextInvoices);
       setThreshold(settings?.alertSetting?.minimumCashMillimes ?? 0);
       const collections: OpenItem[] = payments.filter((payment: { status: string; movementId: string | null }) => payment.status === "VALIDATED" && !payment.movementId).map((payment: { id: string; date: string; amountMillimes: number; method: string; reference: string | null; account?: { id: string } | null; invoice?: { id: string; number: string; client?: { name: string } | null } }) => ({
         key: `payment-${payment.id}`, kind: "payment" as const, id: payment.id, date: payment.date, amountMillimes: payment.amountMillimes, method: payment.method, reference: payment.reference, accountId: payment.account?.id ?? null, direction: "IN" as const,

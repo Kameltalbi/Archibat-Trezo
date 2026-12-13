@@ -29,7 +29,7 @@ export default function ModifierVentePage() {
 
   useEffect(() => {
     void Promise.all([
-      fetch("/api/v1/sales").then((response) => response.ok ? response.json() : []),
+      fetch(`/api/v1/sales?id=${params.id}`).then((response) => response.ok ? response.json() : []),
       fetch("/api/v1/clients").then((response) => response.ok ? response.json() : []),
       fetch("/api/v1/projects").then((response) => response.ok ? response.json() : []),
     ]).then(([sales, nextClients, nextProjects]: [Sale[], Option[], Option[]]) => {

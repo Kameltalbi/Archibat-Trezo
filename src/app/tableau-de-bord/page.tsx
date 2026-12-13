@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CalendarDays, CircleAlert, TrendingUp, Users, Wallet } from "lucide-react";
+import { CoveragePanel } from "@/components/coverage-panel";
+import { canView } from "@/lib/access";
 import { formatDtCompact, remainingMillimes } from "@/lib/finance";
+import { useAccess } from "@/lib/use-access";
 
 type Summary = {
   salesHtMillimes: number;
@@ -43,6 +46,11 @@ function dayLabel(value: string) {
 }
 
 export default function TableauDeBordPage() {
+  const gate = useAccess();
+  const showTreasury = gate.ready && canView(gate.access, "treasury");
+  const showSales = gate.ready && canView(gate.access, "sales");
+  const showCollections = gate.ready && canView(gate.access, "collections");
+  const showExpenses = gate.ready && canView(gate.access, "expenses");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [sales, setSales] = useState<Sale[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
@@ -55,23 +63,21 @@ export default function TableauDeBordPage() {
   const window = useMemo(() => Array.from({ length: months }, (_, index) => monthStart(today, index - months + 1)), [months, today]);
 
   useEffect(() => {
-    void Promise.all([
-      fetch("/api/v1/summary").then((response) => (response.ok ? response.json() : null)),
-      fetch("/api/v1/sales").then((response) => (response.ok ? response.json() : [])),
-      fetch("/api/v1/movements").then((response) => (response.ok ? response.json() : [])),
-      fetch("/api/v1/invoices").then((response) => (response.ok ? response.json() : [])),
-      fetch("/api/v1/expenses").then((response) => (response.ok ? response.json() : [])),
-      fetch("/api/auth/session").then((response) => (response.ok ? response.json() : null)),
-    ]).then(([nextSummary, nextSales, nextMovements, nextInvoices, nextExpenses, session]) => {
-      setSummary(nextSummary);
-      setSales(nextSales);
-      setMovements(nextMovements);
-      setInvoices(nextInvoices);
-      setExpenses(nextExpenses);
-      const name = String(session?.user?.name ?? "").trim().split(/\s+/)[0] ?? "";
-      setFirstName(name);
-    });
-  }, []);
+    if (!gate.ready) return;
+    let cancel = false;
+    const take = (url: string, apply: (data: any) => void) => {
+      void fetch(url).then((response) => (response.ok ? response.json() : null)).then((data) => {
+        if (!cancel && data) apply(data);
+      });
+    };
+    if (canView(gate.access, "dashboard")) take("/api/v1/summary", setSummary);
+    if (canView(gate.access, "sales")) take("/api/v1/sales?vue=liste", setSales);
+    if (canView(gate.access, "treasury")) take("/api/v1/movements?vue=liste", setMovements);
+    if (canView(gate.access, "collections")) take("/api/v1/invoices?vue=liste", setInvoices);
+    if (canView(gate.access, "expenses")) take("/api/v1/expenses?vue=liste", setExpenses);
+    setFirstName(gate.name.trim().split(/\s+/)[0] ?? "");
+    return () => { cancel = true; };
+  }, [gate.ready, gate.access, gate.name]);
 
   const salesHt = sales.filter((sale) => window.some((month) => inMonth(sale.saleDate, month))).reduce((sum, sale) => sum + sale.htMillimes, 0);
   const chart = window.map((month) => {
@@ -113,13 +119,13 @@ export default function TableauDeBordPage() {
         </select>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Kpi href="/tresorerie" icon={Wallet} label="Trésorerie disponible" value={treasury === null ? "Aucun compte" : formatDtCompact(treasury)} negative={treasury !== null && treasury < 0} />
-        <Kpi href="/recouvrement" icon={Users} label="Créances clients" value={formatDtCompact(summary?.openReceivablesMillimes ?? 0)} />
-        <Kpi href="/ventes" icon={TrendingUp} label="Chiffre d’affaires HT" value={formatDtCompact(salesHt)} />
+      <div className={`grid grid-cols-1 gap-4 ${[showTreasury, showCollections, showSales].filter(Boolean).length > 1 ? "md:grid-cols-2" : ""} ${[showTreasury, showCollections, showSales].filter(Boolean).length > 2 ? "xl:grid-cols-3" : ""}`}>
+        {showTreasury && <Kpi href="/tresorerie" icon={Wallet} label="Trésorerie disponible" value={summary === null ? "…" : treasury === null ? "Aucun compte" : formatDtCompact(treasury)} negative={treasury !== null && treasury < 0} />}
+        {showCollections && <Kpi href="/recouvrement" icon={Users} label="Créances clients" value={summary === null ? "…" : formatDtCompact(summary.openReceivablesMillimes)} />}
+        {showSales && <Kpi href="/ventes" icon={TrendingUp} label="Chiffre d’affaires HT" value={formatDtCompact(salesHt)} />}
       </div>
 
-      <section className="rounded-xl border border-[#E2E8F0] bg-white">
+      {showTreasury && <section className="rounded-xl border border-[#E2E8F0] bg-white">
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
           <div>
             <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><TrendingUp size={16} className="text-[#059669]" /> Flux de trésorerie</h2>
@@ -142,17 +148,19 @@ export default function TableauDeBordPage() {
             </AreaChart>
           </ResponsiveContainer>
         </div>
-      </section>
+      </section>}
+
+      {showTreasury && showCollections && showExpenses && <CoveragePanel />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+        {(showCollections || showTreasury) && <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
           <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><CircleAlert size={16} className="text-[#059669]" /> À surveiller</h2>
           <div className="mt-4 space-y-3 text-[14px]">
-            <Link href="/recouvrement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Créances échues</span><span className="font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(summary?.overdueMillimes ?? 0)}</span></Link>
-            <Link href="/tresorerie?onglet=rapprochement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Règlements à rapprocher</span><span className="font-semibold tabular-nums text-[#0F172A]">{formatDtCompact(summary?.unreconciledMillimes ?? 0)}</span></Link>
+            {showCollections && <Link href="/recouvrement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Créances échues</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.overdueMillimes)}</span></Link>}
+            {showTreasury && <Link href="/tresorerie?onglet=rapprochement" className="flex items-center justify-between gap-3"><span className="text-[#475569]">Règlements à rapprocher</span><span className="font-semibold tabular-nums text-[#0F172A]">{summary === null ? "…" : formatDtCompact(summary.unreconciledMillimes)}</span></Link>}
           </div>
-        </section>
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+        </section>}
+        {(showCollections || showExpenses) && <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
           <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[#0F172A]"><CalendarDays size={16} className="text-[#059669]" /> Prochaines échéances</h2>
           {upcoming.length === 0 ? <p className="mt-4 text-[13px] text-[#64748B]">Aucune échéance à venir.</p> : (
             <div className="mt-4 space-y-3">
@@ -165,7 +173,7 @@ export default function TableauDeBordPage() {
               ))}
             </div>
           )}
-        </section>
+        </section>}
       </div>
     </div>
   );

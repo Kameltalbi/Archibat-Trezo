@@ -31,7 +31,7 @@ export default function VenteDetailPage() {
   const [sale, setSale] = useState<Sale | null | undefined>(undefined);
 
   useEffect(() => {
-    void fetch("/api/v1/sales").then((response) => response.ok ? response.json() : []).then((sales: Sale[]) => {
+    void fetch(`/api/v1/sales?id=${params.id}`).then((response) => response.ok ? response.json() : []).then((sales: Sale[]) => {
       setSale(sales.find((item) => item.id === params.id) ?? null);
     });
   }, [params.id]);

@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canEdit, canView } from "@/lib/access";
 import { getTenantContext } from "@/lib/tenant";
 
 export async function GET(request: NextRequest) {
   const tenant = await getTenantContext(request);
   if (!tenant) return NextResponse.json({ error: "Authentification requise" }, { status: 401 });
+  if (!canView(tenant.access, "settings") && !canView(tenant.access, "treasury")) return NextResponse.json({ error: "Action non autorisée" }, { status: 403 });
 
-  const [profile, fiscalSetting, alertSetting, preferences] = await Promise.all([
+  const alertSetting = await prisma.alertSetting.findUnique({ where: { organizationId: tenant.organizationId } });
+  if (!canView(tenant.access, "settings")) return NextResponse.json({ alertSetting });
+
+  const [profile, fiscalSetting, preferences] = await Promise.all([
     prisma.organizationProfile.findUnique({ where: { organizationId: tenant.organizationId } }),
     prisma.fiscalSetting.findUnique({ where: { organizationId: tenant.organizationId } }),
-    prisma.alertSetting.findUnique({ where: { organizationId: tenant.organizationId } }),
     prisma.organizationPreferences.findUnique({ where: { organizationId: tenant.organizationId } }),
   ]);
 
@@ -19,6 +23,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const tenant = await getTenantContext(request);
   if (!tenant) return NextResponse.json({ error: "Authentification requise" }, { status: 401 });
+  if (!canEdit(tenant.access, "settings")) return NextResponse.json({ error: "Action non autorisée" }, { status: 403 });
   const body = await request.json() as Record<string, unknown>;
   const section = String(body.section);
 

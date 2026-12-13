@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { parse } from "csv-parse/sync";
 import { prisma } from "@/lib/prisma";
+import { canEdit } from "@/lib/access";
 import { getTenantContext } from "@/lib/tenant";
 
 function normalize(value: unknown) {
@@ -11,6 +12,7 @@ function normalize(value: unknown) {
 export async function POST(request: NextRequest) {
   const tenant = await getTenantContext(request);
   if (!tenant) return NextResponse.json({ error: "Authentification requise" }, { status: 401 });
+  if (!canEdit(tenant.access, "settings")) return NextResponse.json({ error: "Action non autorisée" }, { status: 403 });
 
   const form = await request.formData();
   const file = form.get("file");

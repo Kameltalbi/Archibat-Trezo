@@ -26,7 +26,7 @@ export default function ModifierMouvementPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    void fetch("/api/v1/movements").then((response) => response.ok ? response.json() : []).then((movements: Movement[]) => {
+    void fetch(`/api/v1/movements?id=${params.id}`).then((response) => response.ok ? response.json() : []).then((movements: Movement[]) => {
       setMovement(movements.find((item) => item.id === params.id) ?? null);
     });
   }, [params.id]);

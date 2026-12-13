@@ -21,13 +21,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!credentials.success) return null;
 
         const user = await prisma.user.findFirst({
-          where: { email: credentials.data.email, active: true },
+          where: { email: credentials.data.email, active: true, organization: { active: true } },
           include: { organization: true },
         });
-        if (!user) return null;
+        if (!user || user.mustSetPassword) return null;
 
         const valid = await bcrypt.compare(credentials.data.password, user.passwordHash);
         if (!valid) return null;
+        await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
 
         return {
           id: user.id,

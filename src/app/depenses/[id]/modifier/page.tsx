@@ -32,7 +32,7 @@ export default function ModifierDepensePage() {
 
   useEffect(() => {
     void Promise.all([
-      fetch("/api/v1/expenses").then((response) => response.ok ? response.json() : []),
+      fetch(`/api/v1/expenses?id=${params.id}`).then((response) => response.ok ? response.json() : []),
       fetch("/api/v1/categories").then((response) => response.ok ? response.json() : []),
       fetch("/api/v1/projects").then((response) => response.ok ? response.json() : []),
     ]).then(([expenses, nextCategories, nextProjects]: [Expense[], Option[], Option[]]) => {

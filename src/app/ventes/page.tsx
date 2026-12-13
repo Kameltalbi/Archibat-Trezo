@@ -34,7 +34,7 @@ export default function VentesPage() {
   const [notice, setNotice] = useState("");
   const [month, setMonth] = useState(() => new Date().getMonth() + 1);
   const [year, setYear] = useState(() => new Date().getFullYear());
-  function load() { void fetch("/api/v1/sales").then((response) => response.ok ? response.json() : []).then(setSales); }
+  function load() { void fetch("/api/v1/sales?vue=liste").then((response) => response.ok ? response.json() : []).then(setSales); }
   useEffect(() => { load(); }, []);
   async function remove(sale: Sale) {
     if (!window.confirm(`Supprimer la vente « ${sale.designation} » et sa facture liée ?`)) return;

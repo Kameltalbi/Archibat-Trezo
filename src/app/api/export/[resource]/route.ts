@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
+import { canView, type PageId } from "@/lib/access";
 import { getTenantContext } from "@/lib/tenant";
 
 async function excel(rows: Array<Record<string, unknown>>, filename: string) {
@@ -28,6 +29,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ res
   const tenant = await getTenantContext(request);
   if (!tenant) return NextResponse.json({ error: "Authentification requise" }, { status: 401 });
   const { resource } = await context.params;
+  const pageByResource: Record<string, PageId> = { clients: "clients", sales: "sales", invoices: "collections", payments: "collections", expenses: "expenses", treasury: "treasury" };
+  const page = pageByResource[resource];
+  if (!page || !canView(tenant.access, page)) return NextResponse.json({ error: "Action non autorisée" }, { status: 403 });
   const format = request.nextUrl.searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
   const start = request.nextUrl.searchParams.get("start");
   const end = request.nextUrl.searchParams.get("end");

@@ -36,7 +36,7 @@ export default function DepenseDetailPage() {
 
   const load = useCallback(() => {
     void Promise.all([
-      fetch("/api/v1/expenses").then((response) => response.ok ? response.json() : []),
+      fetch(`/api/v1/expenses?id=${params.id}`).then((response) => response.ok ? response.json() : []),
       fetch("/api/v1/accounts").then((response) => response.ok ? response.json() : []),
     ]).then(([expenses, nextAccounts]: [Expense[], Account[]]) => {
       setExpense(expenses.find((item) => item.id === params.id) ?? null);

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { getTenantContext } from "@/lib/tenant";
-import { hasPermission, type Permission, type Role } from "@/lib/permissions";
+import { canView, isRole, resolveAccess, type PageId } from "@/lib/access";
+import { permissionAllowed, type Permission } from "@/lib/permissions";
+import { issueAccessToken, revokeAccessTokens } from "@/lib/access-token";
 import { buildSummary, expenseStatusFromAmounts, invoiceStatusFromAmounts } from "@/lib/finance";
+import { visibleSummary } from "@/lib/summary-access";
 import { createQuickExpense } from "@/lib/expense-entry";
 import type { RecurrenceFrequency } from "@/lib/recurrence";
 import { openingBlocksMovement } from "@/lib/treasury";
@@ -19,9 +23,33 @@ function utcDay(value: unknown) {
   return new Date(`${day}T00:00:00.000Z`);
 }
 
-function denied(role: string, permission: Permission) {
-  if (role !== "ADMIN" && role !== "FINANCE" && role !== "COMMERCIAL") return true;
-  return !hasPermission(role as Role, permission);
+function denied(tenant: { role: string; access: Parameters<typeof permissionAllowed>[1] }, permission: Permission) {
+  if (!isRole(tenant.role)) return true;
+  return !permissionAllowed(tenant.role, tenant.access, permission);
+}
+
+const resourcePage: Record<string, PageId> = {
+  clients: "clients",
+  activities: "sales",
+  projects: "sales",
+  sales: "sales",
+  invoices: "collections",
+  payments: "collections",
+  relaunches: "collections",
+  expenses: "expenses",
+  categories: "expenses",
+  "revenue-categories": "sales",
+  accounts: "treasury",
+  movements: "treasury",
+};
+
+function canReadResource(tenant: { role: string; access: Parameters<typeof permissionAllowed>[1] }, resource: string) {
+  if (resource === "users") return tenant.role === "ADMIN";
+  if (resource === "payment-methods") {
+    return canView(tenant.access, "settings") || canView(tenant.access, "sales") || canView(tenant.access, "collections") || canView(tenant.access, "expenses");
+  }
+  const page = resourcePage[resource];
+  return page ? canView(tenant.access, page) : false;
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ resource: string }> }) {
@@ -29,41 +57,100 @@ export async function GET(request: NextRequest, context: { params: Promise<{ res
   if (!tenant) return jsonError("Authentification requise", 401);
 
   const { resource } = await context.params;
+  if (resource === "access") {
+    return NextResponse.json({ role: tenant.role, name: tenant.name, isSuperAdmin: tenant.isSuperAdmin, access: tenant.access, canManageUsers: tenant.role === "ADMIN" });
+  }
+  if (resource !== "summary" && !canReadResource(tenant, resource)) return jsonError("Action non autorisée", 403);
   switch (resource) {
     case "clients": return NextResponse.json(await prisma.client.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
     case "activities": return NextResponse.json(await prisma.activity.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
     case "projects": return NextResponse.json(await prisma.project.findMany({ where: { organizationId: tenant.organizationId }, include: { activity: true, responsible: true }, orderBy: { name: "asc" } }));
-    case "sales": return NextResponse.json(await prisma.sale.findMany({ where: { organizationId: tenant.organizationId }, include: { client: true, activity: true, project: true, responsible: true, invoices: { include: { payments: { include: { account: true, movement: true } }, relaunches: true } } }, orderBy: { saleDate: "desc" } }));
-    case "invoices": return NextResponse.json(await prisma.invoice.findMany({ where: { organizationId: tenant.organizationId }, include: { client: true, sale: { include: { activity: true, project: true } }, payments: { include: { account: true, movement: true }, orderBy: { date: "asc" } }, relaunches: { include: { user: true }, orderBy: { date: "desc" } } }, orderBy: { dueDate: "asc" } }));
+    case "sales": {
+      const id = request.nextUrl.searchParams.get("id");
+      const light = request.nextUrl.searchParams.get("vue") === "liste";
+      const include = light
+        ? { client: { select: { id: true, name: true } }, invoices: { select: { id: true, number: true } } }
+        : { client: true, activity: true, project: true, responsible: true, invoices: { include: { payments: { include: { account: true, movement: true } }, relaunches: true } } };
+      const clientId = request.nextUrl.searchParams.get("client");
+      const where = { organizationId: tenant.organizationId, ...(id ? { id } : {}), ...(clientId ? { clientId } : {}) };
+      if (id) {
+        const sale = await prisma.sale.findFirst({ where, include });
+        return NextResponse.json(sale ? [sale] : []);
+      }
+      return NextResponse.json(await prisma.sale.findMany({ where, include, orderBy: { saleDate: "desc" } }));
+    }
+    case "invoices": {
+      const id = request.nextUrl.searchParams.get("id");
+      const light = request.nextUrl.searchParams.get("vue") === "liste";
+      const include = light
+        ? { client: { select: { name: true } }, payments: { select: { status: true } } }
+        : { client: true, sale: { include: { activity: true, project: true } }, payments: { include: { account: true, movement: true }, orderBy: { date: "asc" as const } }, relaunches: { include: { user: true }, orderBy: { date: "desc" as const } } };
+      if (id) {
+        const invoice = await prisma.invoice.findFirst({ where: { id, organizationId: tenant.organizationId }, include });
+        return NextResponse.json(invoice ? [invoice] : []);
+      }
+      return NextResponse.json(await prisma.invoice.findMany({ where: { organizationId: tenant.organizationId }, include, orderBy: { dueDate: "asc" } }));
+    }
     case "payments": return NextResponse.json(await prisma.payment.findMany({ where: { invoice: { organizationId: tenant.organizationId } }, include: { invoice: { include: { client: true } }, account: true, movement: true }, orderBy: { date: "desc" } }));
-    case "expenses": return NextResponse.json(await prisma.expense.findMany({ where: { organizationId: tenant.organizationId }, include: { category: true, project: true, settlements: { include: { account: true, movement: true }, orderBy: { date: "asc" } } }, orderBy: { commitmentDate: "desc" } }));
+    case "expenses": {
+      const id = request.nextUrl.searchParams.get("id");
+      const light = request.nextUrl.searchParams.get("vue") === "liste";
+      const include = light
+        ? { category: { select: { name: true } } }
+        : { category: true, project: true, settlements: { include: { account: true, movement: true }, orderBy: { date: "asc" as const } } };
+      if (id) {
+        const expense = await prisma.expense.findFirst({ where: { id, organizationId: tenant.organizationId }, include });
+        return NextResponse.json(expense ? [expense] : []);
+      }
+      return NextResponse.json(await prisma.expense.findMany({ where: { organizationId: tenant.organizationId }, include, orderBy: { commitmentDate: "desc" } }));
+    }
     case "categories": return NextResponse.json(await prisma.expenseCategory.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
     case "revenue-categories": return NextResponse.json(await prisma.revenueCategory.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
     case "payment-methods": return NextResponse.json(await prisma.paymentMethod.findMany({ where: { organizationId: tenant.organizationId }, orderBy: { name: "asc" } }));
     case "accounts": return NextResponse.json(await prisma.financialAccount.findMany({ where: { organizationId: tenant.organizationId }, include: { _count: { select: { movements: true, payments: true, settlements: true } } }, orderBy: { name: "asc" } }));
-    case "movements": return NextResponse.json(await prisma.financialMovement.findMany({ where: { account: { organizationId: tenant.organizationId } }, include: { account: true, payment: { include: { invoice: true } }, settlement: { include: { expense: true } } }, orderBy: { date: "desc" } }));
+    case "movements": {
+      const id = request.nextUrl.searchParams.get("id");
+      const light = request.nextUrl.searchParams.get("vue") === "liste";
+      const include = light
+        ? { account: { select: { id: true, name: true } } }
+        : { account: true, payment: { include: { invoice: true } }, settlement: { include: { expense: true } } };
+      if (id) {
+        const movement = await prisma.financialMovement.findFirst({ where: { id, account: { organizationId: tenant.organizationId } }, include });
+        return NextResponse.json(movement ? [movement] : []);
+      }
+      return NextResponse.json(await prisma.financialMovement.findMany({ where: { account: { organizationId: tenant.organizationId } }, include, orderBy: { date: "desc" } }));
+    }
     case "relaunches": return NextResponse.json(await prisma.relaunch.findMany({ where: { invoice: { organizationId: tenant.organizationId } }, include: { invoice: true, user: true }, orderBy: { date: "desc" } }));
-    case "users": return NextResponse.json(await prisma.user.findMany({ where: { organizationId: tenant.organizationId }, select: { id: true, name: true, email: true, role: true, active: true }, orderBy: { name: "asc" } }));
+    case "users": {
+      const users = await prisma.user.findMany({ where: { organizationId: tenant.organizationId }, select: { id: true, name: true, email: true, phone: true, role: true, active: true, lastLoginAt: true, pagePermissions: true }, orderBy: { name: "asc" } });
+      return NextResponse.json(users.map((user) => ({ id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role, active: user.active, lastLoginAt: user.lastLoginAt, access: isRole(user.role) ? resolveAccess(user.role, user.pagePermissions) : null })));
+    }
     case "summary": {
+      if (!canView(tenant.access, "dashboard")) return jsonError("Action non autorisée", 403);
+      const viewSales = canView(tenant.access, "sales");
+      const viewCollections = canView(tenant.access, "collections");
+      const viewExpenses = canView(tenant.access, "expenses");
+      const viewTreasury = canView(tenant.access, "treasury");
       const [sales, invoices, payments, expenses, accounts, movements, fiscal] = await Promise.all([
-        prisma.sale.findMany({ where: { organizationId: tenant.organizationId } }),
-        prisma.invoice.findMany({ where: { organizationId: tenant.organizationId } }),
-        prisma.payment.findMany({ where: { invoice: { organizationId: tenant.organizationId } } }),
-        prisma.expense.findMany({ where: { organizationId: tenant.organizationId } }),
-        prisma.financialAccount.findMany({ where: { organizationId: tenant.organizationId, active: true } }),
-        prisma.financialMovement.findMany({ where: { account: { organizationId: tenant.organizationId } } }),
+        viewSales ? prisma.sale.findMany({ where: { organizationId: tenant.organizationId } }) : [],
+        viewCollections ? prisma.invoice.findMany({ where: { organizationId: tenant.organizationId } }) : [],
+        viewCollections ? prisma.payment.findMany({ where: { invoice: { organizationId: tenant.organizationId } } }) : [],
+        viewExpenses ? prisma.expense.findMany({ where: { organizationId: tenant.organizationId } }) : [],
+        viewTreasury ? prisma.financialAccount.findMany({ where: { organizationId: tenant.organizationId, active: true } }) : [],
+        viewTreasury ? prisma.financialMovement.findMany({ where: { account: { organizationId: tenant.organizationId } } }) : [],
         prisma.fiscalSetting.findUnique({ where: { organizationId: tenant.organizationId } }),
       ]);
-      return NextResponse.json(buildSummary({
+      const summary = buildSummary({
         today: new Date(),
         exercise: fiscal,
-        sales,
-        invoices,
-        payments,
-        expenses,
-        accounts,
-        movements,
-      }));
+        sales: canView(tenant.access, "sales") ? sales : [],
+        invoices: canView(tenant.access, "collections") ? invoices : [],
+        payments: canView(tenant.access, "collections") ? payments : [],
+        expenses: canView(tenant.access, "expenses") ? expenses : [],
+        accounts: canView(tenant.access, "treasury") ? accounts : [],
+        movements: canView(tenant.access, "treasury") ? movements : [],
+      });
+      return NextResponse.json(visibleSummary(summary, tenant.access));
     }
     default: return jsonError("Ressource inconnue", 404);
   }
@@ -78,22 +165,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
   try {
     switch (resource) {
       case "clients": {
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         const result = await prisma.client.create({ data: { organizationId: tenant.organizationId, name: String(body.name), taxId: body.taxId ? String(body.taxId) : null, email: body.email ? String(body.email) : null, phone: body.phone ? String(body.phone) : null } });
         return NextResponse.json(result, { status: 201 });
       }
       case "activities": {
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         const result = await prisma.activity.create({ data: { organizationId: tenant.organizationId, name: String(body.name) } });
         return NextResponse.json(result, { status: 201 });
       }
       case "projects": {
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         const result = await prisma.project.create({ data: { organizationId: tenant.organizationId, name: String(body.name), activityId: String(body.activityId), startDate: new Date(String(body.startDate)), endDateExpected: body.endDateExpected ? new Date(String(body.endDateExpected)) : null, objectiveMillimes: Number(body.objectiveMillimes ?? 0), responsibleId: body.responsibleId ? String(body.responsibleId) : null, status: body.status ? String(body.status) as "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED" : "DRAFT" } });
         return NextResponse.json(result, { status: 201 });
       }
       case "sales": {
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         const activity = await prisma.activity.findFirst({ where: { organizationId: tenant.organizationId } }) ?? await prisma.activity.create({ data: { organizationId: tenant.organizationId, name: "Activité générale" } });
         const ht = Number(body.htMillimes);
         const vatRate = Number(body.vatRateBasisPoints ?? 0);
@@ -103,7 +190,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         return NextResponse.json(result, { status: 201 });
       }
       case "invoices": {
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         const sale = await prisma.sale.findFirst({ where: { id: String(body.saleId), organizationId: tenant.organizationId }, include: { invoices: true } });
         if (!sale) return jsonError("Vente introuvable", 404);
         if (sale.invoices.length > 0) return jsonError("Cette vente a déjà une facture.");
@@ -115,7 +202,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         return NextResponse.json(result, { status: 201 });
       }
       case "payments": {
-        if (denied(tenant.role, "collections:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "collections:write")) return jsonError("Action non autorisée", 403);
         const id = await prisma.$transaction((tx) => registerCollection(tx, {
           organizationId: tenant.organizationId,
           invoiceId: String(body.invoiceId),
@@ -130,7 +217,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         return NextResponse.json({ id }, { status: 201 });
       }
       case "expense-settlements": {
-        if (denied(tenant.role, "expenses:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "expenses:write")) return jsonError("Action non autorisée", 403);
         const id = await prisma.$transaction((tx) => registerExpenseSettlement(tx, {
           organizationId: tenant.organizationId,
           expenseId: String(body.expenseId),
@@ -144,14 +231,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         return NextResponse.json({ id }, { status: 201 });
       }
       case "reconciliations": {
-        if (denied(tenant.role, "treasury:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "treasury:write")) return jsonError("Action non autorisée", 403);
         const id = await prisma.$transaction((tx) => body.settlementId
           ? reconcileExpenseSettlement(tx, { organizationId: tenant.organizationId, settlementId: String(body.settlementId), accountId: String(body.accountId), createMovement: body.createMovement === true })
           : reconcileCollection(tx, { organizationId: tenant.organizationId, paymentId: String(body.paymentId), accountId: String(body.accountId), createMovement: body.createMovement === true }));
         return NextResponse.json({ id });
       }
       case "expenses": {
-        if (denied(tenant.role, "expenses:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "expenses:write")) return jsonError("Action non autorisée", 403);
         if (body.paymentDate) {
           const frequencies = ["WEEKLY", "MONTHLY", "QUARTERLY", "SEMIANNUAL", "ANNUAL"];
           const recurring = body.recurring && typeof body.recurring === "object" ? body.recurring as Record<string, unknown> : null;
@@ -198,7 +285,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         return NextResponse.json(result, { status: 201 });
       }
       case "accounts": {
-        if (denied(tenant.role, "treasury:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "treasury:write")) return jsonError("Action non autorisée", 403);
         const type = String(body.type);
         if (type !== "BANK" && type !== "CASH") return jsonError("Le type doit être Banque ou Caisse.");
         const bankName = type === "BANK" ? String(body.bankName ?? "").trim() : "";
@@ -209,7 +296,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         return NextResponse.json(result, { status: 201 });
       }
       case "movements": {
-        if (denied(tenant.role, "treasury:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "treasury:write")) return jsonError("Action non autorisée", 403);
         const amountMillimes = Math.round(Number(body.amountMillimes));
         const date = utcDay(body.date);
         const status = body.status === "PENDING" ? "PENDING" : "VALIDATED";
@@ -226,14 +313,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ re
         return NextResponse.json(result, { status: 201 });
       }
       case "users": {
-        if (denied(tenant.role, "users:manage")) return jsonError("Action non autorisée", 403);
-        const password = String(body.password ?? "Utilisateur123");
-        const result = await prisma.user.create({ data: { organizationId: tenant.organizationId, name: String(body.name), email: String(body.email), passwordHash: await bcrypt.hash(password, 12), role: String(body.role ?? "COMMERCIAL") as "ADMIN" | "FINANCE" | "COMMERCIAL", active: body.active !== false } });
-        await prisma.auditLog.create({ data: { organizationId: tenant.organizationId, userId: tenant.userId, operation: "CREATE", entityType: "USER", entityId: result.id, newValue: { name: result.name, email: result.email, role: result.role } } });
-        return NextResponse.json({ id: result.id, name: result.name, email: result.email, role: result.role, active: result.active }, { status: 201 });
+        if (denied(tenant, "users:manage")) return jsonError("Action non autorisée", 403);
+        const role = String(body.role ?? "COMMERCIAL");
+        if (!isRole(role) || role === "ADMIN" && tenant.role !== "ADMIN") return jsonError("Rôle inconnu", 400);
+        const email = String(body.email ?? "").trim().toLowerCase();
+        const name = String(body.name ?? "").trim();
+        if (name.length < 2 || !email.includes("@")) return jsonError("Indiquez le nom et une adresse e-mail valide.", 400);
+        const existing = await prisma.user.findFirst({ where: { email }, select: { id: true } });
+        if (existing) return jsonError("Un compte existe déjà avec cette adresse.", 409);
+        const access = role === "ADMIN" ? resolveAccess("ADMIN", null) : resolveAccess(role, body.access);
+        const result = await prisma.user.create({ data: { organizationId: tenant.organizationId, name, email, phone: body.phone ? String(body.phone) : null, passwordHash: await bcrypt.hash(crypto.randomUUID(), 12), role, active: body.active !== false, mustSetPassword: true, pagePermissions: role === "ADMIN" ? undefined : access } });
+        const token = await issueAccessToken(result.id, "setup");
+        await prisma.auditLog.create({ data: { organizationId: tenant.organizationId, userId: tenant.userId, operation: "CREATE", entityType: "USER", entityId: result.id, newValue: { name, email, role, active: result.active, access } } });
+        return NextResponse.json({ id: result.id, setupPath: `/definir-mot-de-passe?token=${token}` }, { status: 201 });
       }
       case "relaunches": {
-        if (denied(tenant.role, "collections:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "collections:write")) return jsonError("Action non autorisée", 403);
         const invoice = await prisma.invoice.findFirst({ where: { id: String(body.invoiceId), organizationId: tenant.organizationId } });
         if (!invoice) return jsonError("Facture introuvable", 404);
         const result = await prisma.relaunch.create({ data: { invoiceId: invoice.id, userId: tenant.userId, date: new Date(String(body.date)), method: String(body.method), response: body.response ? String(body.response) : null, promiseMillimes: body.promiseMillimes ? Number(body.promiseMillimes) : null, promisedDate: body.promisedDate ? new Date(String(body.promisedDate)) : null, nextDate: body.nextDate ? new Date(String(body.nextDate)) : null, comments: body.comments ? String(body.comments) : null } });
@@ -256,7 +351,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ res
 
   try {
     if (resource === "accounts") {
-      if (denied(tenant.role, "treasury:write")) return jsonError("Action non autorisée", 403);
+      if (denied(tenant, "treasury:write")) return jsonError("Action non autorisée", 403);
       const current = await prisma.financialAccount.findFirst({ where: { id, organizationId: tenant.organizationId } });
       if (!current) return jsonError("Compte introuvable", 404);
       const type = body.type ? String(body.type) : current.type;
@@ -292,17 +387,17 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ res
       return NextResponse.json({ updated: result.count });
     }
     if (resource === "payments" && body.status === "CANCELLED") {
-      if (denied(tenant.role, "collections:write")) return jsonError("Action non autorisée", 403);
+      if (denied(tenant, "collections:write")) return jsonError("Action non autorisée", 403);
       await prisma.$transaction((tx) => cancelCollection(tx, tenant.organizationId, id));
       return NextResponse.json({ ok: true });
     }
     if (resource === "expense-settlements" && body.status === "CANCELLED") {
-      if (denied(tenant.role, "expenses:write")) return jsonError("Action non autorisée", 403);
+      if (denied(tenant, "expenses:write")) return jsonError("Action non autorisée", 403);
       await prisma.$transaction((tx) => cancelExpenseSettlement(tx, tenant.organizationId, id));
       return NextResponse.json({ ok: true });
     }
     if (resource === "sales") {
-      if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+      if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
       const sale = await prisma.sale.findFirst({ where: { id, organizationId: tenant.organizationId }, include: { invoices: true } });
       if (!sale) return jsonError("Vente introuvable", 404);
       const ht = body.htMillimes !== undefined ? Math.round(Number(body.htMillimes)) : sale.htMillimes;
@@ -323,7 +418,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ res
       return NextResponse.json({ ok: true });
     }
     if (resource === "invoices") {
-      if (denied(tenant.role, "collections:write")) return jsonError("Action non autorisée", 403);
+      if (denied(tenant, "collections:write")) return jsonError("Action non autorisée", 403);
       const invoice = await prisma.invoice.findFirst({ where: { id, organizationId: tenant.organizationId } });
       if (!invoice) return jsonError("Facture introuvable", 404);
       const number = body.number ? String(body.number) : invoice.number;
@@ -335,7 +430,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ res
       return NextResponse.json({ ok: true });
     }
     if (resource === "expenses") {
-      if (denied(tenant.role, "expenses:write")) return jsonError("Action non autorisée", 403);
+      if (denied(tenant, "expenses:write")) return jsonError("Action non autorisée", 403);
       const expense = await prisma.expense.findFirst({ where: { id, organizationId: tenant.organizationId } });
       if (!expense) return jsonError("Dépense introuvable", 404);
       const toPay = body.toPayMillimes !== undefined ? Math.round(Number(body.toPayMillimes)) : expense.toPayMillimes;
@@ -345,7 +440,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ res
       return NextResponse.json({ ok: true });
     }
     if (resource === "movements") {
-      if (denied(tenant.role, "treasury:write")) return jsonError("Action non autorisée", 403);
+      if (denied(tenant, "treasury:write")) return jsonError("Action non autorisée", 403);
       const movement = await prisma.financialMovement.findFirst({ where: { id, account: { organizationId: tenant.organizationId } }, include: { payment: true, settlement: true, account: true } });
       if (!movement) return jsonError("Mouvement introuvable", 404);
       const linked = Boolean(movement.payment || movement.settlement);
@@ -364,11 +459,30 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ res
       return NextResponse.json({ ok: true });
     }
     if (resource === "users") {
-      if (denied(tenant.role, "users:manage")) return jsonError("Action non autorisée", 403);
-      const data: Record<string, unknown> = { name: body.name ? String(body.name) : undefined, email: body.email ? String(body.email) : undefined, role: body.role ? String(body.role) as "ADMIN" | "FINANCE" | "COMMERCIAL" : undefined, active: body.active !== undefined ? Boolean(body.active) : undefined };
-      if (body.password) data.passwordHash = await bcrypt.hash(String(body.password), 12);
-      const result = await prisma.user.updateMany({ where: { id, organizationId: tenant.organizationId }, data });
-      return NextResponse.json({ updated: result.count });
+      if (denied(tenant, "users:manage")) return jsonError("Action non autorisée", 403);
+      const current = await prisma.user.findFirst({ where: { id, organizationId: tenant.organizationId } });
+      if (!current || !isRole(current.role)) return jsonError("Utilisateur introuvable", 404);
+      if (body.action === "reset-password") {
+        const token = await issueAccessToken(current.id, "reset");
+        await prisma.auditLog.create({ data: { organizationId: tenant.organizationId, userId: tenant.userId, operation: "PASSWORD_RESET", entityType: "USER", entityId: current.id, oldValue: { email: current.email }, newValue: { email: current.email } } });
+        return NextResponse.json({ setupPath: `/definir-mot-de-passe?token=${token}` });
+      }
+      if (body.action === "revoke-password") {
+        const revoked = await revokeAccessTokens(current.id);
+        await prisma.auditLog.create({ data: { organizationId: tenant.organizationId, userId: tenant.userId, operation: "PASSWORD_LINK_REVOKE", entityType: "USER", entityId: current.id, oldValue: { email: current.email }, newValue: { email: current.email, revoked } } });
+        return NextResponse.json({ revoked });
+      }
+      const nextRole = body.role ? String(body.role) : current.role;
+      if (!isRole(nextRole)) return jsonError("Rôle inconnu", 400);
+      const nextActive = body.active !== undefined ? Boolean(body.active) : current.active;
+      if (current.role === "ADMIN" && current.active && (nextRole !== "ADMIN" || !nextActive)) {
+        const others = await prisma.user.count({ where: { organizationId: tenant.organizationId, role: "ADMIN", active: true, NOT: { id: current.id } } });
+        if (others === 0) return jsonError("L’entreprise doit conserver un administrateur actif.", 403);
+      }
+      const access = nextRole === "ADMIN" ? null : body.access ? resolveAccess(nextRole, body.access) : resolveAccess(nextRole, current.pagePermissions);
+      await prisma.user.update({ where: { id: current.id }, data: { name: body.name ? String(body.name).trim() : current.name, email: body.email ? String(body.email).trim().toLowerCase() : current.email, phone: body.phone !== undefined ? String(body.phone) || null : current.phone, role: nextRole, active: nextActive, pagePermissions: nextRole === "ADMIN" || !access ? Prisma.DbNull : access } });
+      await prisma.auditLog.create({ data: { organizationId: tenant.organizationId, userId: tenant.userId, operation: "UPDATE", entityType: "USER", entityId: current.id, oldValue: { name: current.name, email: current.email, role: current.role, active: current.active, access: resolveAccess(current.role, current.pagePermissions) }, newValue: { name: body.name ? String(body.name) : current.name, email: body.email ? String(body.email) : current.email, role: nextRole, active: nextActive, access: nextRole === "ADMIN" ? resolveAccess("ADMIN", null) : access } } });
+      return NextResponse.json({ ok: true });
     }
     return jsonError("Modification non prise en charge", 404);
   } catch (error) {
@@ -386,35 +500,35 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   try {
     switch (resource) {
       case "clients":
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         await prisma.client.deleteMany({ where: { id, organizationId: tenant.organizationId } });
         break;
       case "activities":
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         await prisma.activity.deleteMany({ where: { id, organizationId: tenant.organizationId } });
         break;
       case "projects":
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         await prisma.project.deleteMany({ where: { id, organizationId: tenant.organizationId } });
         break;
       case "sales":
-        if (denied(tenant.role, "sales:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "sales:write")) return jsonError("Action non autorisée", 403);
         await prisma.$transaction((tx) => deleteSaleRecord(tx, tenant.organizationId, id));
         break;
       case "invoices":
-        if (denied(tenant.role, "collections:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "collections:write")) return jsonError("Action non autorisée", 403);
         await prisma.$transaction((tx) => deleteInvoiceRecord(tx, tenant.organizationId, id));
         break;
       case "expenses":
-        if (denied(tenant.role, "expenses:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "expenses:write")) return jsonError("Action non autorisée", 403);
         await prisma.$transaction((tx) => deleteExpenseRecord(tx, tenant.organizationId, id));
         break;
       case "movements":
-        if (denied(tenant.role, "treasury:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "treasury:write")) return jsonError("Action non autorisée", 403);
         await prisma.$transaction((tx) => deleteMovementRecord(tx, tenant.organizationId, id));
         break;
       case "accounts": {
-        if (denied(tenant.role, "treasury:write")) return jsonError("Action non autorisée", 403);
+        if (denied(tenant, "treasury:write")) return jsonError("Action non autorisée", 403);
         const account = await prisma.financialAccount.findFirst({ where: { id, organizationId: tenant.organizationId }, include: { _count: { select: { movements: true, payments: true, settlements: true } } } });
         if (!account) return jsonError("Compte introuvable", 404);
         if (account._count.movements + account._count.payments + account._count.settlements > 0) return jsonError("Ce compte possède des mouvements. Désactivez-le : l’historique est conservé.");

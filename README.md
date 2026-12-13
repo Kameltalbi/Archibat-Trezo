@@ -39,6 +39,8 @@ Ouvrir <http://localhost:3000>.
 
 Ce compte est destiné uniquement au développement local.
 
+L’initialisation du premier superadmin n’est acceptée que pour l’adresse placée dans la variable serveur `FINBAT_SUPERADMIN_EMAIL`. Cette variable n’est pas versionnée. Le rôle d’administrateur de l’entreprise reste indépendant du rôle superadmin.
+
 ## Scripts
 
 ```bash

@@ -37,7 +37,7 @@ function RecouvrementContent() {
   const [notice, setNotice] = useState("");
   const [month, setMonth] = useState(() => new Date().getMonth() + 1);
   const [year, setYear] = useState(() => new Date().getFullYear());
-  function load() { void fetch("/api/v1/invoices").then((response) => response.ok ? response.json() : []).then(setInvoices); }
+  function load() { void fetch("/api/v1/invoices?vue=liste").then((response) => response.ok ? response.json() : []).then(setInvoices); }
   useEffect(() => { load(); }, []);
   async function remove(item: Invoice) {
     if (!window.confirm(`Supprimer la facture ${item.number} et ses règlements ?`)) return;

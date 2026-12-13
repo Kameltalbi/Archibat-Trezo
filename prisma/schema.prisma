@@ -75,9 +75,11 @@ enum MovementDirection {
 model Organization {
   id        String   @id @default(cuid())
   name      String
-  slug      String   @unique
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
+  slug               String   @unique
+  active             Boolean  @default(true)
+  subscriptionPlan   String   @default("Essentiel")
+  subscriptionStatus String   @default("Actif")
+  createdAt          DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   users              User[]
@@ -185,20 +187,37 @@ model User {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id])
-  name           String
-  email          String
-  passwordHash String
-  role         Role     @default(COMMERCIAL)
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  name            String
+  email           String
+  phone           String?
+  passwordHash    String
+  role            Role     @default(COMMERCIAL)
+  active          Boolean  @default(true)
+  isSuperAdmin    Boolean  @default(false)
+  mustSetPassword Boolean  @default(false)
+  pagePermissions Json?
+  lastLoginAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   projects       Project[]
   sales          Sale[]
   auditLogs      AuditLog[]
   relaunches     Relaunch[]
+  accessTokens   AccessToken[]
 
   @@unique([organizationId, email])
+}
+
+model AccessToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  purpose   String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 }
 
 model Activity {

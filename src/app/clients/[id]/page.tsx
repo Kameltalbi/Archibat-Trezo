@@ -17,10 +17,10 @@ export default function ClientDetailPage() {
   useEffect(() => {
     void Promise.all([
       fetch("/api/v1/clients").then((response) => response.ok ? response.json() : []),
-      fetch("/api/v1/sales").then((response) => response.ok ? response.json() : []),
-    ]).then(([clients, nextSales]: [Client[], (Sale & { client?: { id: string } | null })[]]) => {
+      fetch(`/api/v1/sales?vue=liste&client=${params.id}`).then((response) => response.ok ? response.json() : []),
+    ]).then(([clients, nextSales]: [Client[], Sale[]]) => {
       setClient(clients.find((item) => item.id === params.id) ?? null);
-      setSales(nextSales.filter((sale) => sale.client?.id === params.id));
+      setSales(nextSales);
     });
   }, [params.id]);
 

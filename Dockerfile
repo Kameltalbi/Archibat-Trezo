@@ -21,4 +21,4 @@ RUN npx prisma generate && npm run build && npm prune --omit=dev
 ENV NODE_ENV=production
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma db push && npm run start"]
+CMD ["sh", "-c", "npx prisma db execute --file prisma/sql/20261213_users_permissions.sql && npm run start"]

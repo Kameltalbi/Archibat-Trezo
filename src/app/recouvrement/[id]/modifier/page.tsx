@@ -15,7 +15,7 @@ export default function ModifierFacturePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    void fetch("/api/v1/invoices").then((response) => response.ok ? response.json() : []).then((invoices: Invoice[]) => {
+    void fetch(`/api/v1/invoices?id=${params.id}`).then((response) => response.ok ? response.json() : []).then((invoices: Invoice[]) => {
       setInvoice(invoices.find((item) => item.id === params.id) ?? null);
     });
   }, [params.id]);

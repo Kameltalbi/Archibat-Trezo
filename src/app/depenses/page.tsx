@@ -26,7 +26,7 @@ function DepensesContent() {
   const [notice, setNotice] = useState("");
   const [month, setMonth] = useState(() => new Date().getMonth() + 1);
   const [year, setYear] = useState(() => new Date().getFullYear());
-  function load() { void fetch("/api/v1/expenses").then((response) => response.ok ? response.json() : []).then(setExpenses); }
+  function load() { void fetch("/api/v1/expenses?vue=liste").then((response) => response.ok ? response.json() : []).then(setExpenses); }
   useEffect(() => { load(); }, []);
   async function remove(item: Expense) {
     if (!window.confirm(`Supprimer la dépense « ${item.designation} » et ses paiements ?`)) return;
